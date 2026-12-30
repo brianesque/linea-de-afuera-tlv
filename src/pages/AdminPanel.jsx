@@ -31,7 +31,7 @@ export default function AdminPanel() {
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: ({ id, data }) => usuarios.update(id, data, user?.id),
+    mutationFn: ({ id, data }) => usuarios.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success("Rol actualizado correctamente");
@@ -39,7 +39,7 @@ export default function AdminPanel() {
   });
 
   const createUserMutation = useMutation({
-    mutationFn: (userData) => usuarios.create(userData, user?.id),
+    mutationFn: (userData) => usuarios.create(userData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success("Usuario creado correctamente");

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Volleyball } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/api/supabaseClient";
+import { auth } from "@/api/db";
 
 export default function Login() {
   const { login } = useAuth();
@@ -32,15 +33,8 @@ export default function Login() {
     setIsLoading(true);
     try {
       if (isFirstRun) {
-        const { error } = await supabase.rpc("create_first_admin", {
-          p_nombre: nombre.trim(),
-          p_pin: pin.trim(),
-        });
-        if (error) throw error;
-        toast.success("Primer administrador creado. Ya podés ingresar.");
-        setIsFirstRun(false);
-        setIsLoading(false);
-        return;
+        await auth.createFirstAdmin(nombre.trim(), pin.trim());
+        toast.success("Administrador creado. Ingresando...");
       }
       await login(nombre.trim(), pin.trim());
       navigate("/");
