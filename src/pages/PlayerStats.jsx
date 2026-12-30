@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { players as playersApi } from "@/api/db";
+import { players as playersApi, torneos as torneosApi, equipos as equiposApi, partidos as partidosApi, torneoJugadores as torneoJugadoresApi } from "@/api/db";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,17 +36,36 @@ export default function PlayerStats() {
     queryFn: playersApi.list,
   });
 
-  const tournaments = [];
-  const teams = [];
-  const matches = [];
+  const { data: tournaments = [] } = useQuery({
+    queryKey: ['torneos'],
+    queryFn: torneosApi.list,
+  });
+
+  const { data: teams = [] } = useQuery({
+    queryKey: ['allTeams'],
+    queryFn: equiposApi.listAll,
+  });
+
+  const { data: matches = [] } = useQuery({
+    queryKey: ['allMatches'],
+    queryFn: partidosApi.listAll,
+  });
+
+  const { data: allTorneoJugadores = [] } = useQuery({
+    queryKey: ['allTorneoJugadores'],
+    queryFn: torneoJugadoresApi.listAll,
+  });
 
   const getPlayerStats = (player) => {
-    const playerTournaments = tournaments.filter(t => 
-      t.jugadores_seleccionados?.includes(player.id) && t.estado !== 'configuracion'
+    const playerTorneoIds = allTorneoJugadores
+      .filter(tj => tj.jugador_id === player.id)
+      .map(tj => tj.torneo_id);
+    const playerTournaments = tournaments.filter(t =>
+      playerTorneoIds.includes(t.id) && t.estado !== 'configuracion'
     );
 
-    const playerTeams = teams.filter(team => 
-      team.jugadores_ids?.includes(player.id)
+    const playerTeams = teams.filter(team =>
+      team.equipo_jugadores?.some(ej => ej.jugador_id === player.id)
     );
 
     let partidosJugados = 0;
@@ -58,25 +77,25 @@ export default function PlayerStats() {
     let campeonatos = 0;
 
     playerTeams.forEach(team => {
-      const teamTournament = tournaments.find(t => t.id === team.tournament_id);
-      
+      const teamTournament = tournaments.find(t => t.id === team.torneo_id);
+
       if (teamTournament?.estado === 'finalizado') {
-        const finalMatch = matches.find(m => 
-          m.tournament_id === team.tournament_id && 
-          m.fase === 'final' && 
+        const finalMatch = matches.find(m =>
+          m.torneo_id === team.torneo_id &&
+          m.fase === 'final' &&
           m.estado === 'finalizado'
         );
 
         if (finalMatch) {
-          const winnerId = finalMatch.sets_equipo1 > finalMatch.sets_equipo2 ? 
+          const winnerId = finalMatch.sets_equipo1 > finalMatch.sets_equipo2 ?
             finalMatch.equipo1_id : finalMatch.equipo2_id;
           if (winnerId === team.id) {
             campeonatos++;
           }
         } else {
-          const tournamentTeams = teams.filter(t => t.tournament_id === team.tournament_id);
-          const tournamentMatches = matches.filter(m => 
-            m.tournament_id === team.tournament_id && 
+          const tournamentTeams = teams.filter(t => t.torneo_id === team.torneo_id);
+          const tournamentMatches = matches.filter(m =>
+            m.torneo_id === team.torneo_id &&
             m.estado === 'finalizado' &&
             m.fase === 'fase_grupos'
           );
@@ -175,7 +194,7 @@ export default function PlayerStats() {
       ...player,
       stats: getPlayerStats(player)
     }));
-  }, [players, tournaments, teams, matches]);
+  }, [players, tournaments, teams, matches, allTorneoJugadores]);
 
   const filteredAndSortedPlayers = useMemo(() => {
     let filtered = playersWithStats.filter(player => {

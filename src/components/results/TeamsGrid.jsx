@@ -35,11 +35,9 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
       }
       
       // Buscar por nombre de jugadores
-      const teamPlayers = team.jugadores_ids
-        .map(id => allPlayers.find(p => p.id === id))
-        .filter(Boolean);
-      
-      return teamPlayers.some(player => 
+      const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
+
+      return teamPlayers.some(player =>
         player.nombre.toLowerCase().includes(searchTerm.toLowerCase())
       );
     });
@@ -56,7 +54,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
   const handleReorganize = async () => {
     setIsReorganizing(true);
 
-    const previousCaptains = teams.map(team => team.capitan_id).filter(Boolean);
+    const previousCaptains = teams.map(team => team.equipo_jugadores?.find(ej => ej.es_capitan)?.jugador?.id).filter(Boolean);
 
     // Get current participants, delete teams and matches
     const participantes = await torneoJugadores.byTorneo(tournamentId);
@@ -163,18 +161,23 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
     toast.success("¡Equipos reorganizados exitosamente!");
   };
 
+  const getTeamAvg = (team) => {
+    const players = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
+    if (!players.length) return "0.0";
+    return (players.reduce((s, p) => s + (p.calificacion || 0), 0) / players.length).toFixed(1);
+  };
+
   const handleCopyToClipboard = () => {
     let csv = "Equipo,Jugador,Género,Calificación,Rol,Promedio_Equipo\n";
-    
+
     filteredTeams.forEach(team => {
-      const teamPlayers = team.jugadores_ids
-        .map(id => allPlayers.find(p => p.id === id))
-        .filter(Boolean);
-      
+      const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
+      const avg = getTeamAvg(team);
+
       teamPlayers.forEach(player => {
-        const isCaptain = player.id === team.capitan_id ? "Capitán" : "Jugador";
+        const isCaptain = team.equipo_jugadores?.find(ej => ej.jugador?.id === player.id)?.es_capitan ? "Capitán" : "Jugador";
         const genero = player.genero === "femenino" ? "F" : "M";
-        csv += `"${team.nombre}","${player.nombre}",${genero},${player.calificacion},${isCaptain},${team.promedio_calificacion}\n`;
+        csv += `"${team.nombre}","${player.nombre}",${genero},${player.calificacion},${isCaptain},${avg}\n`;
       });
     });
 
@@ -184,16 +187,15 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
 
   const handleDownloadCSV = () => {
     let csv = "Equipo,Jugador,Género,Calificación,Rol,Promedio_Equipo\n";
-    
+
     filteredTeams.forEach(team => {
-      const teamPlayers = team.jugadores_ids
-        .map(id => allPlayers.find(p => p.id === id))
-        .filter(Boolean);
-      
+      const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
+      const avg = getTeamAvg(team);
+
       teamPlayers.forEach(player => {
-        const isCaptain = player.id === team.capitan_id ? "Capitán" : "Jugador";
+        const isCaptain = team.equipo_jugadores?.find(ej => ej.jugador?.id === player.id)?.es_capitan ? "Capitán" : "Jugador";
         const genero = player.genero === "femenino" ? "F" : "M";
-        csv += `"${team.nombre}","${player.nombre}",${genero},${player.calificacion},${isCaptain},${team.promedio_calificacion}\n`;
+        csv += `"${team.nombre}","${player.nombre}",${genero},${player.calificacion},${isCaptain},${avg}\n`;
       });
     });
 
@@ -326,9 +328,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                   </h2>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {teamsByGroup.grupoA.map((team) => {
-                      const teamPlayers = team.jugadores_ids
-                        .map(id => allPlayers.find(p => p.id === id))
-                        .filter(Boolean);
+                      const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
                       const isWinner = winnerTeamId === team.id;
 
                       return (
@@ -347,7 +347,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                                   <div className="flex items-center gap-2 mt-2">
                                     <Badge className="bg-sky-500 text-white">
                                       <TrendingUp className="w-3 h-3 mr-1" />
-                                      Promedio: {team.promedio_calificacion}
+                                      Promedio: {getTeamAvg(team)}
                                     </Badge>
                                   </div>
                                 )}
@@ -357,7 +357,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                           <CardContent className="pt-4">
                             <div className="space-y-3">
                               {teamPlayers.map((player) => {
-                                const isCaptain = player.id === team.capitan_id;
+                                const isCaptain = team.equipo_jugadores?.find(ej => ej.jugador?.id === player.id)?.es_capitan;
                                 return (
                                   <div
                                     key={player.id}
@@ -404,9 +404,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                   </h2>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {teamsByGroup.grupoB.map((team) => {
-                      const teamPlayers = team.jugadores_ids
-                        .map(id => allPlayers.find(p => p.id === id))
-                        .filter(Boolean);
+                      const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
                       const isWinner = winnerTeamId === team.id;
 
                       return (
@@ -425,7 +423,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                                   <div className="flex items-center gap-2 mt-2">
                                     <Badge className="bg-purple-500 text-white">
                                       <TrendingUp className="w-3 h-3 mr-1" />
-                                      Promedio: {team.promedio_calificacion}
+                                      Promedio: {getTeamAvg(team)}
                                     </Badge>
                                   </div>
                                 )}
@@ -435,7 +433,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                           <CardContent className="pt-4">
                             <div className="space-y-3">
                               {teamPlayers.map((player) => {
-                                const isCaptain = player.id === team.capitan_id;
+                                const isCaptain = team.equipo_jugadores?.find(ej => ej.jugador?.id === player.id)?.es_capitan;
                                 return (
                                   <div
                                     key={player.id}
@@ -477,9 +475,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {filteredTeams.map((team) => {
-              const teamPlayers = team.jugadores_ids
-                .map(id => allPlayers.find(p => p.id === id))
-                .filter(Boolean);
+              const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
               const isWinner = winnerTeamId === team.id;
 
               return (
@@ -497,7 +493,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                           <div className="flex items-center gap-2 mt-2">
                             <Badge className="bg-sky-500 text-white">
                               <TrendingUp className="w-3 h-3 mr-1" />
-                              Promedio: {team.promedio_calificacion}
+                              Promedio: {getTeamAvg(team)}
                             </Badge>
                           </div>
                         )}
@@ -507,7 +503,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                   <CardContent className="pt-4">
                     <div className="space-y-3">
                       {teamPlayers.map((player) => {
-                        const isCaptain = player.id === team.capitan_id;
+                        const isCaptain = team.equipo_jugadores?.find(ej => ej.jugador?.id === player.id)?.es_capitan;
                         return (
                           <div
                             key={player.id}
@@ -562,13 +558,11 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                   </TableHeader>
                   <TableBody>
                     {filteredTeams.map((team) => {
-                      const teamPlayers = team.jugadores_ids
-                        .map(id => allPlayers.find(p => p.id === id))
-                        .filter(Boolean);
+                      const teamPlayers = team.equipo_jugadores?.map(ej => ej.jugador)?.filter(Boolean) ?? [];
                       const isWinner = winnerTeamId === team.id;
 
                       return teamPlayers.map((player, idx) => {
-                        const isCaptain = player.id === team.capitan_id;
+                        const isCaptain = team.equipo_jugadores?.find(ej => ej.jugador?.id === player.id)?.es_capitan;
                         return (
                           <TableRow key={`${team.id}-${player.id}`} className={`${idx === 0 ? "border-t-2 border-sky-200" : ""} ${isWinner ? 'bg-gradient-to-r from-yellow-50 to-amber-50' : ''}`}>
                             {teamsByGroup.hasGroups && idx === 0 && (
@@ -616,7 +610,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
                             </TableCell>
                             {isAdmin && idx === 0 && (
                               <TableCell rowSpan={teamPlayers.length} className={`font-bold text-sky-600 ${isWinner ? 'bg-yellow-50' : 'bg-sky-50'}`}>
-                                {team.promedio_calificacion}
+                                {getTeamAvg(team)}
                               </TableCell>
                             )}
                           </TableRow>
