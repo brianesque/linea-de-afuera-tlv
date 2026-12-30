@@ -1,5 +1,7 @@
 -- Migración: login con Supabase Auth + RLS en todas las tablas
 -- No aplica cambios a los datos de torneos, jugadores ni resultados.
+-- Corre en una sola transacción: si algo falla, revierte todo.
+BEGIN;
 --
 -- ── ORDEN DE DESPLIEGUE ────────────────────────────────────────────────────
 -- Seguir este orden para que el corte de escritura sea mínimo (~2 min):
@@ -289,13 +291,11 @@ REVOKE SELECT ON players FROM anon;
 GRANT SELECT (id, nombre, genero, created_at) ON players TO anon;
 
 -- ── 11. Vista de estadísticas con SECURITY INVOKER ────────────────────────
--- Por defecto PostgreSQL ejecuta vistas con los permisos de su dueño,
--- lo que saltea RLS. Se recrea con security_invoker = true para que
--- el llamante herede las políticas. Así, si más adelante Brian decide
--- requerir login para leer, solo hay que quitar las políticas _anon_select
--- de las tablas base y la vista queda protegida automáticamente.
--- calificacion se omite de la vista: es información privada de admin.
-CREATE OR REPLACE VIEW estadisticas_jugador
+-- CREATE OR REPLACE VIEW no permite quitar columnas de una vista existente,
+-- así que se droppea y se recrea. CASCADE elimina los grants anteriores;
+-- se reotorgan justo abajo.
+DROP VIEW IF EXISTS estadisticas_jugador CASCADE;
+CREATE VIEW estadisticas_jugador
   WITH (security_invoker = true)
 AS
   SELECT p.id AS jugador_id,
@@ -336,3 +336,5 @@ GRANT SELECT ON estadisticas_jugador TO anon, authenticated;
 -- normalidad; solo se bloquean los registros nuevos por ese canal.
 -- La Edge Function usa la service role key y no se ve afectada.
 -- SIN este paso, cualquiera podría crear una cuenta de acceso a la app.
+
+COMMIT;
