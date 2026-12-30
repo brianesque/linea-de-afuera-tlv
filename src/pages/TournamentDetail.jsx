@@ -29,7 +29,7 @@ export default function TournamentDetail() {
   const navigate = useNavigate();
   const urlParams = new URLSearchParams(window.location.search);
   const tournamentId = urlParams.get('id');
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const queryClient = useQueryClient();
 
   // State for player stats panel - must be before any conditional returns
