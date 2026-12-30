@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { usuarios } from "@/api/db";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 
 export default function AdminPanel() {
+  const { user } = useAuth();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newNombre, setNewNombre] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -29,7 +31,7 @@ export default function AdminPanel() {
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: ({ id, data }) => usuarios.update(id, data),
+    mutationFn: ({ id, data }) => usuarios.update(id, data, user?.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success("Rol actualizado correctamente");
@@ -37,7 +39,7 @@ export default function AdminPanel() {
   });
 
   const createUserMutation = useMutation({
-    mutationFn: (userData) => usuarios.create(userData),
+    mutationFn: (userData) => usuarios.create(userData, user?.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success("Usuario creado correctamente");
@@ -167,13 +169,13 @@ export default function AdminPanel() {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="new-pin">PIN</Label>
+                  <Label htmlFor="new-pin">Contraseña</Label>
                   <Input
                     id="new-pin"
                     type="password"
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value)}
-                    placeholder="PIN de acceso"
+                    placeholder="Contraseña de acceso"
                     className="mt-1"
                     autoComplete="new-password"
                   />

@@ -355,33 +355,31 @@ export const plantillas = {
 
 export const usuarios = {
   list: async () => {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.rpc('list_users');
     if (error) throw error;
-    return data;
+    return data ?? [];
   },
 
-  create: async ({ nombre, pin, es_admin = false }) => {
-    const { data, error } = await supabase
-      .from('users')
-      .insert({ nombre, pin, es_admin })
-      .select()
-      .single();
+  create: async ({ nombre, pin, es_admin = false }, adminId) => {
+    const { data, error } = await supabase.rpc('admin_create_user', {
+      p_nombre: nombre,
+      p_pin: pin,
+      p_es_admin: es_admin,
+      p_admin_id: adminId,
+    });
     if (error) throw error;
-    return data;
+    return data?.[0];
   },
 
-  update: async (id, changes) => {
-    const { data, error } = await supabase
-      .from('users')
-      .update(changes)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) throw error;
-    return data;
+  update: async (id, changes, adminId) => {
+    if ('es_admin' in changes) {
+      const { error } = await supabase.rpc('admin_update_user_role', {
+        p_target_id: id,
+        p_es_admin: changes.es_admin,
+        p_admin_id: adminId,
+      });
+      if (error) throw error;
+    }
   },
 };
 
@@ -389,15 +387,13 @@ export const usuarios = {
 
 export const auth = {
   login: async (nombre, pin) => {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('nombre', nombre)
-      .eq('pin', pin)
-      .single();
-    if (error || !data) throw new Error('Nombre o PIN incorrectos');
-    localStorage.setItem('lda_user', JSON.stringify(data));
-    return data;
+    const { data, error } = await supabase.rpc('login_user', {
+      p_nombre: nombre,
+      p_pin: pin,
+    });
+    if (error || !data || data.length === 0) throw new Error('Nombre o contraseña incorrectos');
+    localStorage.setItem('lda_user', JSON.stringify(data[0]));
+    return data[0];
   },
 
   me: () => {

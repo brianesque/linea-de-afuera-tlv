@@ -19,23 +19,23 @@ export default function Login() {
 
   useEffect(() => {
     supabase
-      .from("users")
-      .select("id", { count: "exact", head: true })
-      .then(({ count }) => setIsFirstRun(count === 0));
+      .rpc("is_first_run")
+      .then(({ data }) => setIsFirstRun(data === true));
   }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!nombre.trim() || !pin.trim()) {
-      toast.error("Por favor ingresá tu nombre y PIN");
+      toast.error("Por favor ingresá tu nombre y contraseña");
       return;
     }
     setIsLoading(true);
     try {
       if (isFirstRun) {
-        const { error } = await supabase
-          .from("users")
-          .insert({ nombre: nombre.trim(), pin: pin.trim(), es_admin: true });
+        const { error } = await supabase.rpc("create_first_admin", {
+          p_nombre: nombre.trim(),
+          p_pin: pin.trim(),
+        });
         if (error) throw error;
         toast.success("Primer administrador creado. Ya podés ingresar.");
         setIsFirstRun(false);
@@ -45,7 +45,7 @@ export default function Login() {
       await login(nombre.trim(), pin.trim());
       navigate("/");
     } catch (err) {
-      toast.error(isFirstRun ? "Error al crear el administrador" : "Nombre o PIN incorrectos");
+      toast.error(isFirstRun ? "Error al crear el administrador" : "Nombre o contraseña incorrectos");
     } finally {
       setIsLoading(false);
     }
@@ -72,7 +72,7 @@ export default function Login() {
           <p className="text-gray-500 text-sm">
             {isFirstRun
               ? "Primera vez: creá tu usuario administrador"
-              : "Ingresá con tu nombre y PIN"}
+              : "Ingresá con tu nombre y contraseña"}
           </p>
         </CardHeader>
         <CardContent>
@@ -88,13 +88,13 @@ export default function Login() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="pin">PIN</Label>
+              <Label htmlFor="pin">Contraseña</Label>
               <Input
                 id="pin"
                 type="password"
                 value={pin}
                 onChange={e => setPin(e.target.value)}
-                placeholder="••••"
+                placeholder="••••••"
                 autoComplete={isFirstRun ? "new-password" : "current-password"}
               />
             </div>
