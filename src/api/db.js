@@ -1,5 +1,15 @@
 import { supabase } from './supabaseClient';
 
+// AuthContext llama setAdminMode al cambiar la sesión para que los queries
+// de players incluyan calificacion solo cuando el usuario es admin.
+let _isAdmin = false;
+export function setAdminMode(isAdmin) { _isAdmin = !!isAdmin; }
+function playerCols() {
+  return _isAdmin
+    ? 'id, nombre, genero, created_at, calificacion'
+    : 'id, nombre, genero, created_at';
+}
+
 // ─── Torneos ───────────────────────────────────────────────────────────────
 
 export const torneos = {
@@ -55,7 +65,7 @@ export const players = {
   list: async () => {
     const { data, error } = await supabase
       .from('players')
-      .select('*')
+      .select(playerCols())
       .order('nombre');
     if (error) throw error;
     return data;
@@ -64,7 +74,7 @@ export const players = {
   get: async (id) => {
     const { data, error } = await supabase
       .from('players')
-      .select('*')
+      .select(playerCols())
       .eq('id', id)
       .single();
     if (error) throw error;
@@ -132,7 +142,7 @@ export const equipos = {
         *,
         equipo_jugadores (
           es_capitan,
-          jugador:players (*)
+          jugador:players (id, nombre, genero, created_at)
         )
       `)
       .eq('torneo_id', torneoId)
@@ -275,7 +285,7 @@ export const torneoJugadores = {
   byTorneo: async (torneoId) => {
     const { data, error } = await supabase
       .from('torneo_jugadores')
-      .select('jugador:players(*)')
+      .select('jugador:players(id, nombre, genero, created_at)')
       .eq('torneo_id', torneoId);
     if (error) throw error;
     return data.map(r => r.jugador);
