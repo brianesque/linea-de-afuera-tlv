@@ -278,18 +278,28 @@ CREATE POLICY "plantillas_update" ON plantillas
 CREATE POLICY "plantillas_delete" ON plantillas
   FOR DELETE TO authenticated USING (is_admin());
 
--- ── 10. Vista de estadísticas con SECURITY INVOKER ────────────────────────
+-- ── 10. Columna calificacion: solo visible para admins ────────────────────
+-- RLS controla filas; los privilegios de columna controlan campos.
+-- Se revoca SELECT sobre toda la tabla para anon y se otorga de nuevo
+-- columna a columna, omitiendo calificacion. Así ni SELECT * ni ninguna
+-- consulta con la clave anon puede leer calificacion.
+-- La vista estadisticas_jugador también la omite: al tener security_invoker,
+-- si anon tuviera acceso a calificacion en la tabla la vería en la vista.
+REVOKE SELECT ON players FROM anon;
+GRANT SELECT (id, nombre, genero, created_at) ON players TO anon;
+
+-- ── 11. Vista de estadísticas con SECURITY INVOKER ────────────────────────
 -- Por defecto PostgreSQL ejecuta vistas con los permisos de su dueño,
 -- lo que saltea RLS. Se recrea con security_invoker = true para que
 -- el llamante herede las políticas. Así, si más adelante Brian decide
 -- requerir login para leer, solo hay que quitar las políticas _anon_select
 -- de las tablas base y la vista queda protegida automáticamente.
+-- calificacion se omite de la vista: es información privada de admin.
 CREATE OR REPLACE VIEW estadisticas_jugador
   WITH (security_invoker = true)
 AS
   SELECT p.id AS jugador_id,
     p.nombre,
-    p.calificacion,
     p.genero,
     count(DISTINCT ej.equipo_id) AS torneos_jugados,
     count(DISTINCT pa.id) FILTER (WHERE pa.estado = 'finalizado' AND pa.fase = 'fase_grupos') AS partidos_jugados,
@@ -312,7 +322,7 @@ AS
     LEFT JOIN equipo_jugadores ej ON ej.jugador_id = p.id
     LEFT JOIN equipos eq ON eq.id = ej.equipo_id
     LEFT JOIN partidos pa ON (pa.equipo1_id = eq.id OR pa.equipo2_id = eq.id)
-  GROUP BY p.id, p.nombre, p.calificacion, p.genero;
+  GROUP BY p.id, p.nombre, p.genero;
 
 GRANT SELECT ON estadisticas_jugador TO anon, authenticated;
 
