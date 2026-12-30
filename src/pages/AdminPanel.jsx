@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Shield, UserPlus, Users, Crown, Mail } from "lucide-react";
+import { Shield, UserPlus, Users, Crown } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -17,8 +17,10 @@ import {
 } from "@/components/ui/dialog";
 
 export default function AdminPanel() {
-  const [showInviteDialog, setShowInviteDialog] = useState(false);
-  const [email, setEmail] = useState("");
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [newNombre, setNewNombre] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [newEsAdmin, setNewEsAdmin] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: users = [], isLoading } = useQuery({
@@ -34,6 +36,21 @@ export default function AdminPanel() {
     },
   });
 
+  const createUserMutation = useMutation({
+    mutationFn: (userData) => usuarios.create(userData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      toast.success("Usuario creado correctamente");
+      setShowCreateDialog(false);
+      setNewNombre("");
+      setNewPin("");
+      setNewEsAdmin(false);
+    },
+    onError: (err) => {
+      toast.error("Error al crear usuario: " + (err.message || "nombre ya existe"));
+    },
+  });
+
   const handleToggleAdmin = (user) => {
     updateUserMutation.mutate({
       id: user.id,
@@ -41,10 +58,13 @@ export default function AdminPanel() {
     });
   };
 
-  const handleInvite = () => {
-    toast.success("Invitación enviada a " + email);
-    setEmail("");
-    setShowInviteDialog(false);
+  const handleCreate = (e) => {
+    e.preventDefault();
+    if (!newNombre.trim() || !newPin.trim()) {
+      toast.error("El nombre y el PIN son obligatorios");
+      return;
+    }
+    createUserMutation.mutate({ nombre: newNombre.trim(), pin: newPin.trim(), es_admin: newEsAdmin });
   };
 
   return (
@@ -68,11 +88,11 @@ export default function AdminPanel() {
                 Usuarios Registrados
               </div>
               <Button
-                onClick={() => setShowInviteDialog(true)}
+                onClick={() => setShowCreateDialog(true)}
                 className="bg-gradient-to-r from-purple-500 to-pink-600"
               >
                 <UserPlus className="w-4 h-4 mr-2" />
-                Invitar Usuario
+                Crear Usuario
               </Button>
             </CardTitle>
           </CardHeader>
@@ -128,35 +148,60 @@ export default function AdminPanel() {
           </CardContent>
         </Card>
 
-        <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
+        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Invitar Usuario</DialogTitle>
+              <DialogTitle>Crear Usuario</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div>
-                <Label htmlFor="invite-email">Email del Usuario</Label>
-                <div className="relative mt-1">
-                  <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <form onSubmit={handleCreate}>
+              <div className="space-y-4 py-4">
+                <div>
+                  <Label htmlFor="new-nombre">Nombre</Label>
                   <Input
-                    id="invite-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="usuario@ejemplo.com"
-                    className="pl-10"
+                    id="new-nombre"
+                    value={newNombre}
+                    onChange={(e) => setNewNombre(e.target.value)}
+                    placeholder="Nombre del usuario"
+                    className="mt-1"
+                    autoComplete="off"
                   />
                 </div>
+                <div>
+                  <Label htmlFor="new-pin">PIN</Label>
+                  <Input
+                    id="new-pin"
+                    type="password"
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value)}
+                    placeholder="PIN de acceso"
+                    className="mt-1"
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="new-es-admin"
+                    type="checkbox"
+                    checked={newEsAdmin}
+                    onChange={(e) => setNewEsAdmin(e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  <Label htmlFor="new-es-admin">Administrador</Label>
+                </div>
               </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowInviteDialog(false)}>
-                Cancelar
-              </Button>
-              <Button onClick={handleInvite} className="bg-gradient-to-r from-purple-500 to-pink-600">
-                Enviar Invitación
-              </Button>
-            </DialogFooter>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-gradient-to-r from-purple-500 to-pink-600"
+                  disabled={createUserMutation.isPending}
+                >
+                  {createUserMutation.isPending ? "Creando..." : "Crear Usuario"}
+                </Button>
+              </DialogFooter>
+            </form>
           </DialogContent>
         </Dialog>
       </div>

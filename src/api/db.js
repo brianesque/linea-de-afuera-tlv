@@ -363,6 +363,16 @@ export const usuarios = {
     return data;
   },
 
+  create: async ({ nombre, pin, es_admin = false }) => {
+    const { data, error } = await supabase
+      .from('users')
+      .insert({ nombre, pin, es_admin })
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  },
+
   update: async (id, changes) => {
     const { data, error } = await supabase
       .from('users')
