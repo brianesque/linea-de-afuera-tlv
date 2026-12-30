@@ -29,7 +29,7 @@ export default function TournamentDetail() {
   const navigate = useNavigate();
   const urlParams = new URLSearchParams(window.location.search);
   const tournamentId = urlParams.get('id');
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const queryClient = useQueryClient();
 
   // State for player stats panel - must be before any conditional returns
@@ -384,9 +384,6 @@ export default function TournamentDetail() {
                             {format(new Date(tournament.fecha), "d 'de' MMMM, yyyy", { locale: es })}
                           </p>
                         </div>
-                        <p className="text-xs text-slate-600 ml-6">
-                          {format(new Date(tournament.fecha), "HH:mm", { locale: es })} hs
-                        </p>
                       </div>
 
                       <div>
@@ -490,7 +487,7 @@ export default function TournamentDetail() {
                     </div>
                     <div className="pt-3 border-t border-slate-200">
                       <p className="text-xs text-slate-500">Presupuesto</p>
-                      <p className="text-2xl md:text-3xl font-bold text-slate-900">₪{tournament.costo_total}</p>
+                      <p className="text-2xl md:text-3xl font-bold text-slate-900">{tournament.costo_total != null ? `₪${tournament.costo_total}` : '—'}</p>
                     </div>
                   </CardContent>
                 </Card>
