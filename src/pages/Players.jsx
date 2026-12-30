@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import React, { useState, useMemo } from "react";
+import { players as playersApi, torneos as torneosApi, equipos as equiposApi, partidos as partidosApi } from "@/api/db";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/table";
 
 export default function Players() {
-  const [user, setUser] = useState(null);
+  const { isAdmin } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [generoFilter, setGeneroFilter] = useState("todos");
   const [calificacionFilter, setCalificacionFilter] = useState("todos");
@@ -45,46 +46,13 @@ export default function Players() {
 
   const queryClient = useQueryClient();
 
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-      } catch (error) {
-        setUser(null);
-      }
-    };
-    loadUser();
-  }, []);
-
-  const isAdmin = user?.role === 'admin';
-
-  const { data: players, isLoading } = useQuery({
+  const { data: players = [], isLoading } = useQuery({
     queryKey: ['players'],
-    queryFn: () => base44.entities.Player.list('nombre'),
-    initialData: [],
-  });
-
-  const { data: tournaments } = useQuery({
-    queryKey: ['tournaments'],
-    queryFn: () => base44.entities.Tournament.list(),
-    initialData: [],
-  });
-
-  const { data: teams } = useQuery({
-    queryKey: ['all-teams'],
-    queryFn: () => base44.entities.Team.list(),
-    initialData: [],
-  });
-
-  const { data: matches } = useQuery({
-    queryKey: ['all-matches'],
-    queryFn: () => base44.entities.Match.list(),
-    initialData: [],
+    queryFn: playersApi.list,
   });
 
   const createPlayerMutation = useMutation({
-    mutationFn: (data) => base44.entities.Player.create(data),
+    mutationFn: (data) => playersApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['players'] });
       setIsDialogOpen(false);
@@ -94,7 +62,7 @@ export default function Players() {
   });
 
   const updatePlayerMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Player.update(id, data),
+    mutationFn: ({ id, data }) => playersApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['players'] });
       setIsDialogOpen(false);
@@ -105,7 +73,7 @@ export default function Players() {
   });
 
   const deletePlayerMutation = useMutation({
-    mutationFn: (id) => base44.entities.Player.delete(id),
+    mutationFn: (id) => playersApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['players'] });
       toast.success("Jugador eliminado");

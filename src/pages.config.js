@@ -7,6 +7,7 @@ import TournamentResults from './pages/TournamentResults';
 import AdminPanel from './pages/AdminPanel';
 import PlayerStats from './pages/PlayerStats';
 import Templates from './pages/Templates';
+import Login from './pages/Login';
 import __Layout from './Layout.jsx';
 
 
@@ -20,6 +21,7 @@ export const PAGES = {
     "AdminPanel": AdminPanel,
     "PlayerStats": PlayerStats,
     "Templates": Templates,
+    "Login": Login,
 }
 
 export const pagesConfig = {

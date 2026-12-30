@@ -1,6 +1,5 @@
-
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { torneos as torneosApi, torneoJugadores, plantillas } from "@/api/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -24,38 +23,20 @@ export default function StartTournamentDialog({ tournament, tournamentId }) {
   const handleStartTournament = async () => {
     setIsStarting(true);
 
-    // Actualizar estado del torneo
-    await base44.entities.Tournament.update(tournamentId, {
-      estado: 'en_curso'
-    });
+    await torneosApi.update(tournamentId, { estado: 'en_curso' });
 
-    // Actualizar jugadores con este torneo
-    const playerIds = tournament.jugadores_seleccionados || [];
-    for (const playerId of playerIds) {
-      const player = await base44.entities.Player.filter({ id: playerId });
-      if (player && player.length > 0) {
-        const currentPlayer = player[0];
-        const torneosParticipados = currentPlayer.torneos_participados || [];
-        if (!torneosParticipados.includes(tournamentId)) {
-          await base44.entities.Player.update(playerId, {
-            torneos_participados: [...torneosParticipados, tournamentId]
-          });
-        }
-      }
-    }
-
-    // Guardar como template
-    await base44.entities.TournamentTemplate.create({
+    // Auto-save as template
+    await plantillas.create({
       nombre: `${tournament.nombre} - Template`,
       jugadores_por_equipo: tournament.jugadores_por_equipo,
-      cervezas_por_persona: tournament.cervezas_por_persona,
-      snacks: tournament.snacks,
-      bebidas_por_persona: tournament.bebidas_por_persona,
       formato: tournament.formato,
       criterio_ganador: tournament.criterio_ganador,
       criterio_empate: tournament.criterio_empate,
-      duracion_partido_minutos: tournament.duracion_partido_minutos
-    });
+      duracion_partido_min: tournament.duracion_partido_min,
+      puntos_por_set: tournament.puntos_por_set,
+      jugar_semifinal: tournament.jugar_semifinal,
+      jugar_final: tournament.jugar_final,
+    }).catch(() => {});
 
     queryClient.invalidateQueries({ queryKey: ['tournament', tournamentId] });
     queryClient.invalidateQueries({ queryKey: ['players'] });

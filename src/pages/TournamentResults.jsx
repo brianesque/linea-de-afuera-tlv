@@ -1,5 +1,5 @@
 import React from "react";
-import { base44 } from "@/api/base44Client";
+import { torneos as torneosApi, equipos as equiposApi, partidos as partidosApi, players as playersApi, torneoJugadores } from "@/api/db";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -18,31 +18,31 @@ export default function TournamentResults() {
 
   const { data: tournament, isLoading: loadingTournament } = useQuery({
     queryKey: ['tournament', tournamentId],
-    queryFn: async () => {
-      const tournaments = await base44.entities.Tournament.list();
-      return tournaments.find(t => t.id === tournamentId);
-    },
+    queryFn: () => torneosApi.get(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: teams, isLoading: loadingTeams } = useQuery({
+  const { data: teams = [], isLoading: loadingTeams } = useQuery({
     queryKey: ['teams', tournamentId],
-    queryFn: () => base44.entities.Team.filter({ tournament_id: tournamentId }, 'numero'),
-    initialData: [],
+    queryFn: () => equiposApi.byTorneo(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: matches, isLoading: loadingMatches } = useQuery({
+  const { data: matches = [], isLoading: loadingMatches } = useQuery({
     queryKey: ['matches', tournamentId],
-    queryFn: () => base44.entities.Match.filter({ tournament_id: tournamentId }, 'numero_partido'),
-    initialData: [],
+    queryFn: () => partidosApi.byTorneo(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: allPlayers } = useQuery({
+  const { data: allPlayers = [] } = useQuery({
     queryKey: ['players'],
-    queryFn: () => base44.entities.Player.list(),
-    initialData: [],
+    queryFn: playersApi.list,
+  });
+
+  const { data: participantes = [] } = useQuery({
+    queryKey: ['torneo-jugadores', tournamentId],
+    queryFn: () => torneoJugadores.byTorneo(tournamentId),
+    enabled: !!tournamentId,
   });
 
   if (!tournamentId) {
@@ -63,7 +63,7 @@ export default function TournamentResults() {
     );
   }
 
-  const totalParticipants = tournament?.jugadores_seleccionados?.length || 0;
+  const totalParticipants = participantes.length;
   const numTeams = teams.length;
 
   return (

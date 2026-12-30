@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { plantillas, torneos as torneosApi, players as playersApi } from "@/api/db";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -33,20 +33,18 @@ export default function CreateTournament() {
     jugar_final: false,
   });
 
-  const { data: templates } = useQuery({
+  const { data: templates = [] } = useQuery({
     queryKey: ['templates'],
-    queryFn: () => base44.entities.TournamentTemplate.list(),
-    initialData: [],
+    queryFn: plantillas.list,
   });
 
-  const { data: allPlayers } = useQuery({
+  const { data: allPlayers = [] } = useQuery({
     queryKey: ['players'],
-    queryFn: () => base44.entities.Player.list(),
-    initialData: [],
+    queryFn: playersApi.list,
   });
 
   const createTournamentMutation = useMutation({
-    mutationFn: (data) => base44.entities.Tournament.create(data),
+    mutationFn: (data) => torneosApi.create(data),
     onSuccess: (tournament) => {
       queryClient.invalidateQueries({ queryKey: ['tournaments'] });
       toast.success("¡Torneo creado exitosamente!");
@@ -92,7 +90,7 @@ export default function CreateTournament() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    
+
     if (!formData.nombre || !formData.fecha_inicio) {
       toast.error("Por favor completa todos los campos obligatorios");
       return;
@@ -103,11 +101,13 @@ export default function CreateTournament() {
       return;
     }
 
+    const { numero_equipos, fecha_inicio, duracion_partido_minutos, ...rest } = formData;
     const tournamentData = {
-      ...formData,
-      costo_total: calculateCost(),
+      ...rest,
+      fecha: fecha_inicio,
+      duracion_partido_min: duracion_partido_minutos,
       estado: "configuracion",
-      fase_actual: "fase_grupos"
+      fase_actual: "fase_grupos",
     };
 
     createTournamentMutation.mutate(tournamentData);

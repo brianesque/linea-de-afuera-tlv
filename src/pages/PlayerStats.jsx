@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import React, { useState, useMemo } from "react";
+import { players as playersApi } from "@/api/db";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,7 +21,7 @@ import PlayerStatsPanel from "../components/players/PlayerStatsPanel";
 import PlayerListSidebar from "../components/players/PlayerListSidebar";
 
 export default function PlayerStats() {
-  const [user, setUser] = useState(null);
+  const { isAdmin } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [generoFilter, setGeneroFilter] = useState("todos");
   const [viewMode, setViewMode] = useState("table");
@@ -30,43 +31,14 @@ export default function PlayerStats() {
   const [sidebarSearchTerm, setSidebarSearchTerm] = useState("");
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
 
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-      } catch (error) {
-        setUser(null);
-      }
-    };
-    loadUser();
-  }, []);
-
-  const isAdmin = user?.role === 'admin';
-
-  const { data: players, isLoading } = useQuery({
+  const { data: players = [], isLoading } = useQuery({
     queryKey: ['players'],
-    queryFn: () => base44.entities.Player.list('nombre'),
-    initialData: [],
+    queryFn: playersApi.list,
   });
 
-  const { data: tournaments } = useQuery({
-    queryKey: ['tournaments'],
-    queryFn: () => base44.entities.Tournament.list(),
-    initialData: [],
-  });
-
-  const { data: teams } = useQuery({
-    queryKey: ['all-teams'],
-    queryFn: () => base44.entities.Team.list(),
-    initialData: [],
-  });
-
-  const { data: matches } = useQuery({
-    queryKey: ['all-matches'],
-    queryFn: () => base44.entities.Match.list(),
-    initialData: [],
-  });
+  const tournaments = [];
+  const teams = [];
+  const matches = [];
 
   const getPlayerStats = (player) => {
     const playerTournaments = tournaments.filter(t => 

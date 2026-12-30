@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { players as playersApi } from "@/api/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,7 +73,7 @@ export default function BulkPlayerDialog({ open, onOpenChange }) {
   const queryClient = useQueryClient();
 
   const bulkCreateMutation = useMutation({
-    mutationFn: (data) => base44.entities.Player.bulkCreate(data),
+    mutationFn: (data) => playersApi.bulkCreate(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['players'] });
       setPlayers([{ nombre: "", calificacion: 3, genero: "masculino" }, { nombre: "", calificacion: 3, genero: "masculino" }]);

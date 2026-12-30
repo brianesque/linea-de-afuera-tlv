@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { torneos as torneosApi, partidos as partidosApi } from "@/api/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Trophy, Target } from "lucide-react";
@@ -111,12 +111,12 @@ export default function PlayoffDialog({ tournament, matches, teams, onStart }) {
       .sort((a, b) => new Date(b.horario_estimado) - new Date(a.horario_estimado))[0];
     
     let nextTime = new Date(lastGroupMatch.horario_estimado);
-    nextTime.setMinutes(nextTime.getMinutes() + tournament.duracion_partido_minutos);
+    nextTime.setMinutes(nextTime.getMinutes() + (tournament.duracion_partido_min || 30));
 
     if (tournament.jugar_semifinal) {
       // Semifinal 1: 1ro vs 4to
       newMatches.push({
-        tournament_id: tournament.id,
+        torneo_id: tournament.id,
         equipo1_id: qualified[0].team.id,
         equipo2_id: qualified[3].team.id,
         numero_partido: matchNumber++,
@@ -125,11 +125,11 @@ export default function PlayoffDialog({ tournament, matches, teams, onStart }) {
         estado: 'pendiente'
       });
 
-      nextTime = new Date(nextTime.getTime() + tournament.duracion_partido_minutos * 60000);
+      nextTime = new Date(nextTime.getTime() + (tournament.duracion_partido_min || 30) * 60000);
 
       // Semifinal 2: 2do vs 3ro
       newMatches.push({
-        tournament_id: tournament.id,
+        torneo_id: tournament.id,
         equipo1_id: qualified[1].team.id,
         equipo2_id: qualified[2].team.id,
         numero_partido: matchNumber++,
@@ -138,11 +138,11 @@ export default function PlayoffDialog({ tournament, matches, teams, onStart }) {
         estado: 'pendiente'
       });
 
-      nextTime = new Date(nextTime.getTime() + tournament.duracion_partido_minutos * 60000);
+      nextTime = new Date(nextTime.getTime() + (tournament.duracion_partido_min || 30) * 60000);
 
       // Final (se llenará con los ganadores de semifinales - placeholder)
       newMatches.push({
-        tournament_id: tournament.id,
+        torneo_id: tournament.id,
         equipo1_id: qualified[0].team.id, // Placeholder
         equipo2_id: qualified[1].team.id, // Placeholder
         numero_partido: matchNumber++,
@@ -153,7 +153,7 @@ export default function PlayoffDialog({ tournament, matches, teams, onStart }) {
     } else if (tournament.jugar_final) {
       // Solo Final: 1ro vs 2do
       newMatches.push({
-        tournament_id: tournament.id,
+        torneo_id: tournament.id,
         equipo1_id: qualified[0].team.id,
         equipo2_id: qualified[1].team.id,
         numero_partido: matchNumber++,
@@ -163,9 +163,11 @@ export default function PlayoffDialog({ tournament, matches, teams, onStart }) {
       });
     }
 
-    await base44.entities.Match.bulkCreate(newMatches);
-    await base44.entities.Tournament.update(tournament.id, {
-      fase_actual: tournament.jugar_semifinal ? 'semifinal' : 'final'
+    for (const m of newMatches) {
+      await partidosApi.create(m);
+    }
+    await torneosApi.update(tournament.id, {
+      fase_actual: tournament.jugar_semifinal ? 'semifinal' : 'final',
     });
 
     queryClient.invalidateQueries({ queryKey: ['matches', tournament.id] });

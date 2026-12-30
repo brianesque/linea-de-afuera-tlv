@@ -1,24 +1,7 @@
-import { base44 } from './base44Client';
-
-
-
-
-export const Core = base44.integrations.Core;
-
-export const InvokeLLM = base44.integrations.Core.InvokeLLM;
-
-export const SendEmail = base44.integrations.Core.SendEmail;
-
-export const SendSMS = base44.integrations.Core.SendSMS;
-
-export const UploadFile = base44.integrations.Core.UploadFile;
-
-export const GenerateImage = base44.integrations.Core.GenerateImage;
-
-export const ExtractDataFromUploadedFile = base44.integrations.Core.ExtractDataFromUploadedFile;
-
-
-
-
-
-
+// base44 integrations removed — use Claude API or Supabase Edge Functions
+export const Core = {
+  InvokeLLM: () => Promise.reject(new Error('InvokeLLM not available')),
+  SendEmail: () => Promise.reject(new Error('SendEmail not available')),
+};
+export const InvokeLLM = Core.InvokeLLM;
+export const SendEmail = Core.SendEmail;

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { torneos as torneosApi, partidos as partidosApi } from "@/api/db";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,18 +29,15 @@ export default function MatchResultInput({ match, team1, team2 }) {
   const queryClient = useQueryClient();
 
   const { data: tournament } = useQuery({
-    queryKey: ['tournament', match.tournament_id],
-    queryFn: async () => {
-      const tournaments = await base44.entities.Tournament.list();
-      return tournaments.find(t => t.id === match.tournament_id);
-    },
-    enabled: !!match.tournament_id,
+    queryKey: ['tournament', match.torneo_id],
+    queryFn: () => torneosApi.get(match.torneo_id),
+    enabled: !!match.torneo_id,
   });
 
   const puntosMinimos = tournament?.puntos_por_set || 15;
 
   const updateMatchMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Match.update(id, data),
+    mutationFn: ({ id, data }) => partidosApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['matches'] });
       queryClient.invalidateQueries({ queryKey: ['tournament'] }); // Invalidate tournament query if needed for re-calculation or display

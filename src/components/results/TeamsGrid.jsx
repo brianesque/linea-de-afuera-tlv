@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import React, { useState, useMemo } from "react";
+import { useAuth } from "@/lib/AuthContext";
+import { equipos as equiposApi, partidos as partidosApi, torneoJugadores } from "@/api/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createPageUrl } from "@/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,23 +21,9 @@ import { toast } from "sonner";
 export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId, winnerTeamId }) {
   const [viewMode, setViewMode] = useState("table");
   const [isReorganizing, setIsReorganizing] = useState(false);
-  const [user, setUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const { isAdmin } = useAuth();
   const queryClient = useQueryClient();
-
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-      } catch (error) {
-        setUser(null);
-      }
-    };
-    loadUser();
-  }, []);
-
-  const isAdmin = user?.role === 'admin';
 
   const filteredTeams = useMemo(() => {
     if (!searchTerm) return teams;
@@ -69,66 +56,37 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
   const handleReorganize = async () => {
     setIsReorganizing(true);
 
-    const previousCaptains = teams.map(team => team.capitan_id);
+    const previousCaptains = teams.map(team => team.capitan_id).filter(Boolean);
 
-    for (const team of teams) {
-      await base44.entities.Team.delete(team.id);
-    }
+    // Get current participants, delete teams and matches
+    const participantes = await torneoJugadores.byTorneo(tournamentId);
+    await equiposApi.deleteByTorneo(tournamentId);
+    await partidosApi.deleteByTorneo(tournamentId);
 
-    const matches = await base44.entities.Match.filter({ tournament_id: tournamentId });
-    for (const match of matches) {
-      await base44.entities.Match.delete(match.id);
-    }
+    const selectedPlayers = participantes;
+    const numTeams = Math.floor(selectedPlayers.length / tournament.jugadores_por_equipo);
 
-    const selectedPlayers = allPlayers.filter(p => 
-      tournament.jugadores_seleccionados.includes(p.id)
-    );
-
-    const numTeams = tournament.numero_equipos || Math.floor(selectedPlayers.length / tournament.jugadores_por_equipo);
-
-    const playersData = selectedPlayers.map(p => ({
-      id: p.id,
-      nombre: p.nombre,
-      calificacion: p.calificacion,
-      genero: p.genero,
-      is_captain: previousCaptains.includes(p.id)
+    // Algorithmic team balancing
+    const effectiveRating = (p) => p.genero === 'masculino' ? p.calificacion + 0.5 : p.calificacion;
+    const teamsArr = previousCaptains.slice(0, numTeams).map((captainId, i) => ({
+      numero: i + 1,
+      capitan_id: captainId,
+      jugadores_ids: [captainId],
+      totalRating: effectiveRating(selectedPlayers.find(p => p.id === captainId) || { calificacion: 3, genero: 'masculino' }),
     }));
 
-    const result = await base44.integrations.Core.InvokeLLM({
-      prompt: `Eres un asistente que organiza equipos de beach vóley de manera equilibrada.
-
-Datos:
-- Número de equipos: ${numTeams}
-- Jugadores por equipo: ${tournament.jugadores_por_equipo}
-- Jugadores disponibles: ${JSON.stringify(playersData)}
-
-Instrucciones CRÍTICAS:
-1. Los jugadores marcados como "is_captain: true" DEBEN ser capitanes y estar en equipos DIFERENTES.
-2. Distribuye las MUJERES de manera EQUITATIVA en todos los equipos (mismo número de mujeres por equipo).
-3. Luego equilibra por calificación para que el promedio de cada equipo sea similar.
-4. Cada equipo debe tener exactamente ${tournament.jugadores_por_equipo} jugadores.
-
-Responde SOLO con el JSON solicitado.`,
-      response_json_schema: {
-        type: "object",
-        properties: {
-          equipos: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                numero: { type: "number" },
-                jugadores_ids: {
-                  type: "array",
-                  items: { type: "string" }
-                },
-                capitan_id: { type: "string" }
-              }
-            }
-          }
-        }
-      }
-    });
+    const remaining = selectedPlayers
+      .filter(p => !previousCaptains.includes(p.id))
+      .sort((a, b) => effectiveRating(b) - effectiveRating(a));
+    const women = remaining.filter(p => p.genero === 'femenino');
+    const men = remaining.filter(p => p.genero !== 'femenino');
+    const addToWeakest = (player) => {
+      const weakest = teamsArr.reduce((a, b) => a.totalRating <= b.totalRating ? a : b);
+      weakest.jugadores_ids.push(player.id);
+      weakest.totalRating += effectiveRating(player);
+    };
+    women.forEach(addToWeakest);
+    men.forEach(addToWeakest);
 
     const animales = [
       { animal: "Tigres", origen: "Asia" },
@@ -138,108 +96,69 @@ Responde SOLO con el JSON solicitado.`,
       { animal: "Leones", origen: "África" },
       { animal: "Osos", origen: "Norte América" },
       { animal: "Panteras", origen: "Amazonas" },
-      { animal: "Halcones", origen: "Oriente" }
+      { animal: "Halcones", origen: "Oriente" },
     ];
 
-    const teamsToCreate = result.equipos.map((equipo, index) => {
+    const createdTeams = [];
+    for (const [index, t] of teamsArr.entries()) {
       const animal = animales[index] || { animal: "Guerreros", origen: "TLV" };
-      const jugadoresCalificaciones = equipo.jugadores_ids.map(id => {
-        const player = playersData.find(p => p.id === id);
-        return player ? player.calificacion : 3;
+      const equipo = await equiposApi.create({
+        torneo_id: tournamentId,
+        nombre: `Equipo ${t.numero} - ${animal.animal} de ${animal.origen}`,
+        numero: t.numero,
+        grupo: null,
       });
-      const promedio = jugadoresCalificaciones.reduce((a, b) => a + b, 0) / jugadoresCalificaciones.length;
-
-      return {
-        tournament_id: tournamentId,
-        nombre: `Equipo ${equipo.numero} - ${animal.animal} de ${animal.origen}`,
-        numero: equipo.numero,
-        capitan_id: equipo.capitan_id,
-        jugadores_ids: equipo.jugadores_ids,
-        promedio_calificacion: parseFloat(promedio.toFixed(2))
-      };
-    });
-
-    await base44.entities.Team.bulkCreate(teamsToCreate);
-
-    const newTeams = await base44.entities.Team.filter({ tournament_id: tournamentId });
-    const newMatches = [];
-    const startTime = new Date(tournament.fecha_inicio);
-
-    if (tournament.formato === 'todos_contra_todos') {
-      // Crear todas las combinaciones de partidos
-      const allMatches = [];
-      for (let i = 0; i < newTeams.length; i++) {
-        for (let j = i + 1; j < newTeams.length; j++) {
-          allMatches.push({
-            team1: newTeams[i],
-            team2: newTeams[j]
-          });
-        }
+      for (const jugadorId of t.jugadores_ids) {
+        await equiposApi.addJugador(equipo.id, jugadorId, jugadorId === t.capitan_id);
       }
-
-      // Algoritmo optimizado para evitar partidos consecutivos
-      const orderedMatches = [];
-      const teamLastPlayed = new Map(); // Maps team.id to the index in orderedMatches where it last played
-
-      while (allMatches.length > 0) {
-        let bestMatchIndex = -1;
-        let bestScore = -1; // Maximize the minimum gap since last played
-
-        for (let i = 0; i < allMatches.length; i++) {
-          const match = allMatches[i];
-          const team1LastPlayed = teamLastPlayed.get(match.team1.id) || -Infinity; // If never played, consider it played "long ago"
-          const team2LastPlayed = teamLastPlayed.get(match.team2.id) || -Infinity;
-
-          // Calculate the number of matches passed since each team last played
-          // orderedMatches.length is the current "time" or index for the next match
-          const minGapSinceLastPlayed = Math.min(
-            orderedMatches.length - team1LastPlayed,
-            orderedMatches.length - team2LastPlayed
-          );
-
-          if (minGapSinceLastPlayed > bestScore) {
-            bestScore = minGapSinceLastPlayed;
-            bestMatchIndex = i;
-          }
-        }
-
-        if (bestMatchIndex >= 0) {
-          const selectedMatch = allMatches.splice(bestMatchIndex, 1)[0]; // Remove the best match from the pool
-          orderedMatches.push(selectedMatch);
-          teamLastPlayed.set(selectedMatch.team1.id, orderedMatches.length - 1); // Update last played index
-          teamLastPlayed.set(selectedMatch.team2.id, orderedMatches.length - 1);
-        } else {
-          // Fallback: If for some reason no good score is found (e.g., at the very beginning
-          // or if all teams have played recently), just pick the first available match.
-          if (allMatches.length > 0) {
-            const selectedMatch = allMatches.splice(0, 1)[0];
-            orderedMatches.push(selectedMatch);
-            teamLastPlayed.set(selectedMatch.team1.id, orderedMatches.length - 1);
-            teamLastPlayed.set(selectedMatch.team2.id, orderedMatches.length - 1);
-          }
-        }
-      }
-
-      orderedMatches.forEach((match, index) => {
-        const matchTime = new Date(startTime.getTime() + index * tournament.duracion_partido_minutos * 60000);
-        newMatches.push({
-          tournament_id: tournamentId,
-          equipo1_id: match.team1.id,
-          equipo2_id: match.team2.id,
-          numero_partido: index + 1,
-          horario_estimado: matchTime.toISOString(),
-          estado: 'pendiente'
-        });
-      });
+      createdTeams.push({ ...equipo, jugadores_ids: t.jugadores_ids, capitan_id: t.capitan_id });
     }
 
-    if (newMatches.length > 0) {
-      await base44.entities.Match.bulkCreate(newMatches);
+    const startTime = new Date(tournament.fecha);
+    const duracion = tournament.duracion_partido_min || 30;
+
+    if (tournament.formato === 'todos_contra_todos') {
+      const pairings = [];
+      for (let i = 0; i < createdTeams.length; i++) {
+        for (let j = i + 1; j < createdTeams.length; j++) {
+          pairings.push({ team1: createdTeams[i], team2: createdTeams[j] });
+        }
+      }
+      const ordered = [];
+      const lastPlayed = new Map();
+      const pool = [...pairings];
+      while (pool.length > 0) {
+        let bestIdx = 0, bestScore = -1;
+        for (let i = 0; i < pool.length; i++) {
+          const m = pool[i];
+          const score = Math.min(
+            ordered.length - (lastPlayed.get(m.team1.id) ?? -Infinity),
+            ordered.length - (lastPlayed.get(m.team2.id) ?? -Infinity)
+          );
+          if (score > bestScore) { bestScore = score; bestIdx = i; }
+        }
+        const sel = pool.splice(bestIdx, 1)[0];
+        ordered.push(sel);
+        lastPlayed.set(sel.team1.id, ordered.length - 1);
+        lastPlayed.set(sel.team2.id, ordered.length - 1);
+      }
+      for (const [index, m] of ordered.entries()) {
+        const matchTime = new Date(startTime.getTime() + index * duracion * 60000);
+        await partidosApi.create({
+          torneo_id: tournamentId,
+          equipo1_id: m.team1.id,
+          equipo2_id: m.team2.id,
+          numero_partido: index + 1,
+          horario_estimado: matchTime.toISOString(),
+          estado: 'pendiente',
+          fase: 'fase_grupos',
+        });
+      }
     }
 
     queryClient.invalidateQueries({ queryKey: ['teams', tournamentId] });
     queryClient.invalidateQueries({ queryKey: ['matches', tournamentId] });
-    
+
     setIsReorganizing(false);
     toast.success("¡Equipos reorganizados exitosamente!");
   };

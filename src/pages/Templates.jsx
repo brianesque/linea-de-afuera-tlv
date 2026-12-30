@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { plantillas } from "@/api/db";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,14 +37,13 @@ export default function Templates() {
 
   const queryClient = useQueryClient();
 
-  const { data: templates, isLoading } = useQuery({
+  const { data: templates = [], isLoading } = useQuery({
     queryKey: ['templates'],
-    queryFn: () => base44.entities.TournamentTemplate.list('nombre'),
-    initialData: [],
+    queryFn: plantillas.list,
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.TournamentTemplate.create(data),
+    mutationFn: (data) => plantillas.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
       setShowDialog(false);
@@ -67,7 +66,7 @@ export default function Templates() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.TournamentTemplate.update(id, data),
+    mutationFn: ({ id, data }) => plantillas.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
       setShowDialog(false);
@@ -77,7 +76,7 @@ export default function Templates() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.TournamentTemplate.delete(id),
+    mutationFn: (id) => plantillas.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
       toast.success("Plantilla eliminada exitosamente");
