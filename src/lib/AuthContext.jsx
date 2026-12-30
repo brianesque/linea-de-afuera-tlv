@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { supabase } from '@/api/supabaseClient';
-import { auth } from '@/api/db';
+import { auth, setAdminMode } from '@/api/db';
 
 const AuthContext = createContext();
 
@@ -10,7 +10,9 @@ export const AuthProvider = ({ children }) => {
 
   const loadProfile = async () => {
     const { data } = await supabase.rpc('get_current_user');
-    setUser(data?.[0] ?? null);
+    const profile = data?.[0] ?? null;
+    setUser(profile);
+    setAdminMode(profile?.es_admin === true);
   };
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     await auth.logout();
     setUser(null);
+    setAdminMode(false);
   };
 
   const navigateToLogin = () => {
