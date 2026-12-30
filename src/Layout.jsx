@@ -2,7 +2,7 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { useAuth } from "@/lib/AuthContext";
-import { Trophy, Users, Home, LogOut, BarChart3, Settings, Plus, Calendar } from "lucide-react";
+import { Trophy, Users, Home, LogOut, BarChart3, Settings, Plus, Calendar, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -149,23 +149,37 @@ export default function Layout({ children, currentPageName }) {
                   </Button>
                 </>
               ) : (
-                <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
-                  <Users className="w-4 h-4 text-slate-500" />
-                  <span className="text-sm font-medium text-slate-600">Modo Invitado</span>
-                </div>
+                <Link to={createPageUrl("Login")}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full border-slate-200 text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    <LogIn className="w-4 h-4 mr-2" />
+                    Iniciar sesión
+                  </Button>
+                </Link>
               )}
             </div>
           </SidebarFooter>
         </Sidebar>
 
         <main className="flex-1 flex flex-col">
-          <header className="bg-white border-slate-200 border-b px-6 py-4 lg:hidden">
-            <div className="flex items-center gap-4">
+          <header className="bg-white border-slate-200 border-b px-4 py-3 lg:hidden">
+            <div className="flex items-center gap-3">
               <SidebarTrigger className="p-2 rounded-lg transition-colors duration-200 hover:bg-slate-50 text-slate-600" />
-              <div className="flex items-center gap-2">
-                <Trophy className="w-6 h-6 text-slate-700" />
-                <h1 className="text-lg font-bold text-slate-800">Línea De Afuera</h1>
+              <div className="flex items-center gap-2 flex-1">
+                <Trophy className="w-5 h-5 text-slate-700" />
+                <h1 className="text-base font-bold text-slate-800">Línea De Afuera</h1>
               </div>
+              {!user && (
+                <Link to={createPageUrl("Login")}>
+                  <Button size="sm" variant="outline" className="border-slate-200 text-slate-700 text-xs px-3">
+                    <LogIn className="w-3.5 h-3.5 mr-1.5" />
+                    Ingresar
+                  </Button>
+                </Link>
+              )}
             </div>
           </header>
 
