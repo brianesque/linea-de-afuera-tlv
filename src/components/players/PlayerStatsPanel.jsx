@@ -22,8 +22,13 @@ export default function PlayerStatsPanel({
   const getPlayerStats = (player) => {
     if (!player) return null;
     
+    const playerTeamTorneoIds = new Set(
+      teams.filter(team => team.jugadores_ids?.includes(player.id))
+           .map(team => team.torneo_id)
+           .filter(Boolean)
+    );
     const playerTournaments = tournaments.filter(t => 
-      t.jugadores_seleccionados?.includes(player.id) && t.estado !== 'configuracion'
+      playerTeamTorneoIds.has(t.id) && t.estado !== 'configuracion'
     );
 
     const playerTeams = teams.filter(team => 
@@ -40,11 +45,11 @@ export default function PlayerStatsPanel({
     let campeonatos = 0;
 
     playerTeams.forEach(team => {
-      const teamTournament = tournaments.find(t => t.id === team.tournament_id);
+      const teamTournament = tournaments.find(t => t.id === team.torneo_id);
       
       if (teamTournament?.estado === 'finalizado') {
         const finalMatch = matches.find(m => 
-          m.tournament_id === team.tournament_id && 
+          m.torneo_id === team.torneo_id && 
           m.fase === 'final' && 
           m.estado === 'finalizado'
         );
@@ -56,9 +61,9 @@ export default function PlayerStatsPanel({
             campeonatos++;
           }
         } else {
-          const tournamentTeams = teams.filter(t => t.tournament_id === team.tournament_id);
+          const tournamentTeams = teams.filter(t => t.torneo_id === team.torneo_id);
           const tournamentMatches = matches.filter(m => 
-            m.tournament_id === team.tournament_id && 
+            m.torneo_id === team.torneo_id && 
             m.estado === 'finalizado' &&
             m.fase === 'fase_grupos'
           );
@@ -192,12 +197,12 @@ export default function PlayerStatsPanel({
     );
 
     return playerTeamsList.map(team => {
-      const tournament = tournaments.find(t => t.id === team.tournament_id);
+      const tournament = tournaments.find(t => t.id === team.torneo_id);
       if (!tournament || tournament.estado === 'configuracion') return null;
 
-      const tournamentTeams = teams.filter(t => t.tournament_id === team.tournament_id);
+      const tournamentTeams = teams.filter(t => t.torneo_id === team.torneo_id);
       const teamMatches = matches.filter(m => 
-        m.tournament_id === team.tournament_id &&
+        m.torneo_id === team.torneo_id &&
         (m.equipo1_id === team.id || m.equipo2_id === team.id) &&
         m.estado === 'finalizado'
       );
@@ -231,13 +236,13 @@ export default function PlayerStatsPanel({
       let esCampeon = false;
 
       const finalMatch = matches.find(m => 
-        m.tournament_id === team.tournament_id && 
+        m.torneo_id === team.torneo_id && 
         m.fase === 'final' && 
         m.estado === 'finalizado'
       );
 
       const semiFinalMatches = matches.filter(m => 
-        m.tournament_id === team.tournament_id && 
+        m.torneo_id === team.torneo_id && 
         m.fase === 'semifinal'
       );
 
@@ -263,7 +268,7 @@ export default function PlayerStatsPanel({
       } else if (tournament.estado === 'finalizado' && !finalMatch) {
         // No final match means winner determined by group stage
         const tournamentMatches = matches.filter(m => 
-          m.tournament_id === team.tournament_id && 
+          m.torneo_id === team.torneo_id && 
           m.estado === 'finalizado' &&
           m.fase === 'fase_grupos'
         );
@@ -315,7 +320,7 @@ export default function PlayerStatsPanel({
 
       // Get team position in tournament
       const allTournamentMatches = matches.filter(m => 
-        m.tournament_id === team.tournament_id && 
+        m.torneo_id === team.torneo_id && 
         m.estado === 'finalizado' &&
         m.fase === 'fase_grupos'
       );
@@ -344,7 +349,7 @@ export default function PlayerStatsPanel({
       return {
         tournamentId: tournament.id,
         nombre: tournament.nombre,
-        fecha: tournament.fecha_inicio,
+        fecha: tournament.fecha,
         estado: tournament.estado,
         equipoNombre: team.nombre,
         compañeros: team.jugadores_ids?.filter(id => id !== selectedPlayer.id)

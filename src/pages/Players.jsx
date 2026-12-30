@@ -51,6 +51,21 @@ export default function Players() {
     queryFn: playersApi.list,
   });
 
+  const { data: tournaments = [] } = useQuery({
+    queryKey: ['torneos'],
+    queryFn: torneosApi.list,
+  });
+
+  const { data: teams = [] } = useQuery({
+    queryKey: ['allTeams'],
+    queryFn: equiposApi.listAll,
+  });
+
+  const { data: matches = [] } = useQuery({
+    queryKey: ['allMatches'],
+    queryFn: partidosApi.listAll,
+  });
+
   const createPlayerMutation = useMutation({
     mutationFn: (data) => playersApi.create(data),
     onSuccess: () => {

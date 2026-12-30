@@ -59,7 +59,7 @@ export default function Home() {
 
       // Filtro por mes
       if (mesFilter !== "todos") {
-        const tournamentDate = new Date(tournament.fecha_inicio);
+        const tournamentDate = new Date(tournament.fecha);
         const targetMonth = parseInt(mesFilter);
         if (tournamentDate.getMonth() !== targetMonth) {
           return false;

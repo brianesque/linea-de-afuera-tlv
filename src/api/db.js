@@ -179,7 +179,11 @@ export const equipos = {
       .select('*, equipo_jugadores(jugador_id, es_capitan)')
       .order('torneo_id');
     if (error) throw error;
-    return data;
+    return data.map(eq => ({
+      ...eq,
+      jugadores_ids: eq.equipo_jugadores.map(ej => ej.jugador_id),
+      capitan_id: eq.equipo_jugadores.find(ej => ej.es_capitan)?.jugador_id ?? null,
+    }));
   },
 
   deleteByTorneo: async (torneoId) => {

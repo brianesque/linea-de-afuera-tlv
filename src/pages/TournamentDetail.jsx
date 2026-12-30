@@ -61,6 +61,21 @@ export default function TournamentDetail() {
     queryFn: playersApi.list,
   });
 
+  const { data: allTournaments = [] } = useQuery({
+    queryKey: ['torneos'],
+    queryFn: torneosApi.list,
+  });
+
+  const { data: allTeams = [] } = useQuery({
+    queryKey: ['allTeams'],
+    queryFn: equiposApi.listAll,
+  });
+
+  const { data: allMatches = [] } = useQuery({
+    queryKey: ['allMatches'],
+    queryFn: partidosApi.listAll,
+  });
+
   const { data: participantes = [] } = useQuery({
     queryKey: ['torneo-jugadores', tournamentId],
     queryFn: () => torneoJugadores.byTorneo(tournamentId),
@@ -366,11 +381,11 @@ export default function TournamentDetail() {
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-slate-600 shrink-0" />
                           <p className="font-semibold text-slate-900 text-sm">
-                            {format(new Date(tournament.fecha_inicio), "d 'de' MMMM, yyyy", { locale: es })}
+                            {format(new Date(tournament.fecha), "d 'de' MMMM, yyyy", { locale: es })}
                           </p>
                         </div>
                         <p className="text-xs text-slate-600 ml-6">
-                          {format(new Date(tournament.fecha_inicio), "HH:mm", { locale: es })} hs
+                          {format(new Date(tournament.fecha), "HH:mm", { locale: es })} hs
                         </p>
                       </div>
 
@@ -395,7 +410,7 @@ export default function TournamentDetail() {
                         <div>
                           <p className="text-xs text-slate-500 mb-1">Duración</p>
                           <p className="font-semibold text-slate-900 text-xs">
-                            {tournament.duracion_partido_minutos} min
+                            {tournament.duracion_partido_min} min
                           </p>
                         </div>
 
