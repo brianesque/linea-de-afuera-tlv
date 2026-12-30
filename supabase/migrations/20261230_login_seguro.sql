@@ -4,8 +4,9 @@
 -- ── ORDEN DE DESPLIEGUE ────────────────────────────────────────────────────
 -- Seguir este orden para que el corte de escritura sea mínimo (~2 min):
 --
--- PASO 1 (Dashboard): Authentication → Providers → Email → desactivar
---         "Enable Signups" (impide que alguien cree cuenta con la clave anon).
+-- PASO 1 (Dashboard): Authentication → Configuration → desactivar
+--         "Allow new users to sign up". Los logins existentes no se ven
+--         afectados; solo se bloquean nuevos registros via signUp().
 --
 -- PASO 2 (Dashboard → Edge Functions): desplegar la función create-user.
 --
@@ -81,22 +82,19 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_linked_count int;
-  v_es_admin     boolean;
-  v_nombre       text;
+  v_es_admin boolean;
+  v_nombre   text;
 BEGIN
-  SELECT count(*) INTO v_linked_count FROM users WHERE auth_id IS NOT NULL;
-
   v_nombre := COALESCE(
     NEW.raw_user_meta_data->>'nombre',
     split_part(NEW.email, '@', 1)
   );
 
-  -- es_admin viene de app_metadata (service role only); nunca de user_metadata
-  v_es_admin := CASE
-    WHEN v_linked_count = 0 THEN true
-    ELSE COALESCE((NEW.raw_app_meta_data->>'es_admin')::boolean, false)
-  END;
+  -- es_admin viene siempre de app_metadata (solo escribible con service role key).
+  -- La Edge Function pone es_admin: true en app_metadata para el primer admin,
+  -- así que no hace falta el caso especial de "primer usuario = admin".
+  -- Un signUp directo (clave anon o sin clave) no puede tocar app_metadata.
+  v_es_admin := COALESCE((NEW.raw_app_meta_data->>'es_admin')::boolean, false);
 
   -- Si ya existe una fila con ese nombre del sistema anterior, vincularla
   UPDATE users
@@ -319,9 +317,12 @@ AS
 GRANT SELECT ON estadisticas_jugador TO anon, authenticated;
 
 -- ── 11. PREREQUISITO (manual): deshabilitar registro público ───────────────
--- Para que nadie pueda crear su propio usuario con auth.signUp() desde la
--- clave anon (que es pública), hay que ir a:
---   Supabase Dashboard → Authentication → Providers → Email
---   y desactivar "Enable Signups".
--- La Edge Function create-user usa la clave de servicio y sigue funcionando.
+-- Para que nadie pueda crear su propio usuario con auth.signUp() (clave anon
+-- pública), ir a:
+--   Supabase Dashboard → proyecto → Authentication → Configuration
+--   y desactivar "Allow new users to sign up".
+-- Según la doc oficial: "If this config is disabled, only existing users can
+-- sign in." — el login con signInWithPassword() sigue funcionando con
+-- normalidad; solo se bloquean los registros nuevos por ese canal.
+-- La Edge Function usa la service role key y no se ve afectada.
 -- SIN este paso, cualquiera podría crear una cuenta de acceso a la app.
