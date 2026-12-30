@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { usuarios } from "@/api/db";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,14 +21,13 @@ export default function AdminPanel() {
   const [email, setEmail] = useState("");
   const queryClient = useQueryClient();
 
-  const { data: users, isLoading } = useQuery({
+  const { data: users = [], isLoading } = useQuery({
     queryKey: ['users'],
-    queryFn: () => base44.entities.User.list('-created_date'),
-    initialData: [],
+    queryFn: usuarios.list,
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.User.update(id, data),
+    mutationFn: ({ id, data }) => usuarios.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success("Rol actualizado correctamente");
@@ -36,10 +35,9 @@ export default function AdminPanel() {
   });
 
   const handleToggleAdmin = (user) => {
-    const newRole = user.role === 'admin' ? 'user' : 'admin';
     updateUserMutation.mutate({
       id: user.id,
-      data: { role: newRole }
+      data: { es_admin: !user.es_admin }
     });
   };
 
@@ -93,13 +91,13 @@ export default function AdminPanel() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
                           <div className="w-12 h-12 bg-gradient-to-br from-sky-500 to-blue-600 rounded-full flex items-center justify-center text-white font-bold text-lg">
-                            {user.email?.[0]?.toUpperCase()}
+                            {user.nombre?.[0]?.toUpperCase()}
                           </div>
                           <div>
-                            <p className="font-semibold text-gray-900">{user.email}</p>
+                            <p className="font-semibold text-gray-900">{user.nombre}</p>
                             <div className="flex items-center gap-2 mt-1">
-                              <Badge className={user.role === 'admin' ? "bg-purple-100 text-purple-800" : "bg-gray-100 text-gray-800"}>
-                                {user.role === 'admin' ? (
+                              <Badge className={user.es_admin ? "bg-purple-100 text-purple-800" : "bg-gray-100 text-gray-800"}>
+                                {user.es_admin ? (
                                   <>
                                     <Crown className="w-3 h-3 mr-1" />
                                     Administrador
@@ -109,17 +107,17 @@ export default function AdminPanel() {
                                 )}
                               </Badge>
                               <span className="text-xs text-gray-500">
-                                Registrado: {new Date(user.created_date).toLocaleDateString()}
+                                Registrado: {new Date(user.created_at).toLocaleDateString()}
                               </span>
                             </div>
                           </div>
                         </div>
                         <Button
-                          variant={user.role === 'admin' ? "destructive" : "default"}
+                          variant={user.es_admin ? "destructive" : "default"}
                           onClick={() => handleToggleAdmin(user)}
-                          className={user.role === 'admin' ? "" : "bg-gradient-to-r from-purple-500 to-pink-600"}
+                          className={user.es_admin ? "" : "bg-gradient-to-r from-purple-500 to-pink-600"}
                         >
-                          {user.role === 'admin' ? "Remover Admin" : "Hacer Admin"}
+                          {user.es_admin ? "Remover Admin" : "Hacer Admin"}
                         </Button>
                       </div>
                     </CardContent>

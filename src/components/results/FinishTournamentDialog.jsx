@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { torneos as torneosApi } from "@/api/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Trophy, CheckCircle2 } from "lucide-react";
@@ -21,9 +21,7 @@ export default function FinishTournamentDialog({ tournament, matches, onFinish }
   const pendingMatches = matches.filter(m => m.estado !== 'finalizado').length;
 
   const finishTournamentMutation = useMutation({
-    mutationFn: () => base44.entities.Tournament.update(tournament.id, {
-      estado: 'finalizado'
-    }),
+    mutationFn: () => torneosApi.update(tournament.id, { estado: 'finalizado' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
       queryClient.invalidateQueries({ queryKey: ['tournaments'] });

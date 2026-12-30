@@ -89,7 +89,7 @@ export default function MatchSchedule({ matches, teams, tournament, isAdmin }) {
     toast.success("¡Fixture descargado!");
   };
 
-  const totalDuration = matches.length * (tournament.duracion_partido_minutos || 30);
+  const totalDuration = matches.length * (tournament.duracion_partido_min || 30);
   const hours = Math.floor(totalDuration / 60);
   const minutes = totalDuration % 60;
 

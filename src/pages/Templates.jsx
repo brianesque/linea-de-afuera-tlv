@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { plantillas } from "@/api/db";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +28,7 @@ export default function Templates() {
     criterio_empate: "diferencia_puntos",
     jugar_semifinal: false,
     jugar_final: false,
-    duracion_partido_minutos: 30,
+    duracion_partido_min: 30,
     puntos_por_set: 15,
     cervezas_por_persona: 2,
     bebidas_por_persona: 2,
@@ -37,14 +37,13 @@ export default function Templates() {
 
   const queryClient = useQueryClient();
 
-  const { data: templates, isLoading } = useQuery({
+  const { data: templates = [], isLoading } = useQuery({
     queryKey: ['templates'],
-    queryFn: () => base44.entities.TournamentTemplate.list('nombre'),
-    initialData: [],
+    queryFn: plantillas.list,
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.TournamentTemplate.create(data),
+    mutationFn: (data) => plantillas.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
       setShowDialog(false);
@@ -56,7 +55,7 @@ export default function Templates() {
         criterio_empate: "diferencia_puntos",
         jugar_semifinal: false,
         jugar_final: false,
-        duracion_partido_minutos: 30,
+        duracion_partido_min: 30,
         puntos_por_set: 15,
         cervezas_por_persona: 2,
         bebidas_por_persona: 2,
@@ -67,7 +66,7 @@ export default function Templates() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.TournamentTemplate.update(id, data),
+    mutationFn: ({ id, data }) => plantillas.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
       setShowDialog(false);
@@ -77,7 +76,7 @@ export default function Templates() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.TournamentTemplate.delete(id),
+    mutationFn: (id) => plantillas.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
       toast.success("Plantilla eliminada exitosamente");
@@ -103,7 +102,7 @@ export default function Templates() {
       criterio_empate: template.criterio_empate || "diferencia_puntos",
       jugar_semifinal: template.jugar_semifinal || false,
       jugar_final: template.jugar_final || false,
-      duracion_partido_minutos: template.duracion_partido_minutos || 30,
+      duracion_partido_min: template.duracion_partido_min || 30,
       puntos_por_set: template.puntos_por_set || 15,
       cervezas_por_persona: template.cervezas_por_persona || 2,
       bebidas_por_persona: template.bebidas_por_persona || 2,
@@ -122,7 +121,7 @@ export default function Templates() {
       criterio_empate: "diferencia_puntos",
       jugar_semifinal: false,
       jugar_final: false,
-      duracion_partido_minutos: 30,
+      duracion_partido_min: 30,
       puntos_por_set: 15,
       cervezas_por_persona: 2,
       bebidas_por_persona: 2,
@@ -312,8 +311,8 @@ export default function Templates() {
                       id="duracion_partido"
                       type="number"
                       min="10"
-                      value={formData.duracion_partido_minutos}
-                      onChange={(e) => setFormData({...formData, duracion_partido_minutos: parseInt(e.target.value)})}
+                      value={formData.duracion_partido_min}
+                      onChange={(e) => setFormData({...formData, duracion_partido_min: parseInt(e.target.value)})}
                     />
                   </div>
 

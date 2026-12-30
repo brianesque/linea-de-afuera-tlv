@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
 import { Trophy, Users, Home, LogOut, BarChart3, Settings, Plus, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,31 +22,7 @@ import { Badge } from "@/components/ui/badge";
 
 export default function Layout({ children, currentPageName }) {
   const location = useLocation();
-  const [user, setUser] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-      } catch (error) {
-        setUser(null);
-      }
-      setIsLoading(false);
-    };
-    loadUser();
-  }, [location.pathname]);
-
-  const handleLogout = () => {
-    base44.auth.logout();
-  };
-
-  const handleLogin = () => {
-    base44.auth.redirectToLogin(window.location.href);
-  };
-
-  const isAdmin = user?.role === 'admin';
+  const { user, isAdmin, isLoading, logout } = useAuth();
   
   const navigationItems = [
     {
@@ -153,10 +129,10 @@ export default function Layout({ children, currentPageName }) {
                 <>
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold bg-slate-700">
-                      {user.email?.[0]?.toUpperCase() || 'U'}
+                      {user.nombre?.[0]?.toUpperCase() || 'U'}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm truncate text-slate-800">{user.email}</p>
+                      <p className="font-medium text-sm truncate text-slate-800">{user.nombre}</p>
                       <Badge className={isAdmin ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-600"}>
                         {isAdmin ? "Administrador" : "Usuario"}
                       </Badge>
@@ -165,7 +141,7 @@ export default function Layout({ children, currentPageName }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={handleLogout}
+                    onClick={logout}
                     className="w-full border-slate-200 text-slate-600 hover:bg-slate-50"
                   >
                     <LogOut className="w-4 h-4 mr-2" />
@@ -173,19 +149,9 @@ export default function Layout({ children, currentPageName }) {
                   </Button>
                 </>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
-                    <Users className="w-4 h-4 text-slate-500" />
-                    <span className="text-sm font-medium text-slate-600">Modo Invitado</span>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleLogin}
-                    className="w-full border-slate-200 text-slate-600 hover:bg-slate-50"
-                  >
-                    Iniciar Sesión Admin
-                  </Button>
+                <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
+                  <Users className="w-4 h-4 text-slate-500" />
+                  <span className="text-sm font-medium text-slate-600">Modo Invitado</span>
                 </div>
               )}
             </div>

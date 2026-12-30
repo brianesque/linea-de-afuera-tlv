@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import React, { useState, useMemo } from "react";
+import { torneos as torneosApi } from "@/api/db";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +16,7 @@ import { format, isAfter, isBefore, startOfMonth, endOfMonth } from "date-fns";
 import { es } from "date-fns/locale";
 
 export default function Home() {
-  const [user, setUser] = useState(null);
+  const { isAdmin } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("todos");
   const [formatoFilter, setFormatoFilter] = useState("todos");
@@ -24,40 +25,13 @@ export default function Home() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-      } catch (error) {
-        setUser(null);
-      }
-    };
-    loadUser();
-  }, []);
-
-  const { data: tournaments, isLoading } = useQuery({
+  const { data: tournaments = [], isLoading } = useQuery({
     queryKey: ['tournaments'],
-    queryFn: () => base44.entities.Tournament.list('-created_date'),
-    initialData: [],
+    queryFn: torneosApi.list,
   });
 
-  const isAdmin = user?.role === 'admin';
-
   const deleteTournamentMutation = useMutation({
-    mutationFn: async (tournamentIdToDelete) => {
-      const matchesToDelete = await base44.entities.Match.filter({ tournament_id: tournamentIdToDelete });
-      for (const match of matchesToDelete) {
-        await base44.entities.Match.delete(match.id);
-      }
-      
-      const teamsToDelete = await base44.entities.Team.filter({ tournament_id: tournamentIdToDelete });
-      for (const team of teamsToDelete) {
-        await base44.entities.Team.delete(team.id);
-      }
-      
-      await base44.entities.Tournament.delete(tournamentIdToDelete);
-    },
+    mutationFn: (id) => torneosApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tournaments'] });
       toast.success("Torneo eliminado");
@@ -85,7 +59,7 @@ export default function Home() {
 
       // Filtro por mes
       if (mesFilter !== "todos") {
-        const tournamentDate = new Date(tournament.fecha_inicio);
+        const tournamentDate = new Date(tournament.fecha);
         const targetMonth = parseInt(mesFilter);
         if (tournamentDate.getMonth() !== targetMonth) {
           return false;
@@ -156,7 +130,7 @@ export default function Home() {
                 <div className="flex items-center gap-2 text-xs text-slate-600">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
                   <span className="truncate">
-                    {format(new Date(tournament.fecha_inicio), "d 'de' MMMM, yyyy • HH:mm", { locale: es })}
+                    {format(new Date(tournament.fecha), "d 'de' MMMM, yyyy", { locale: es })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-600">

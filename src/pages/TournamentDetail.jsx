@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import React, { useState, useMemo } from "react";
+import { torneos as torneosApi, equipos as equiposApi, partidos as partidosApi, players as playersApi, torneoJugadores } from "@/api/db";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -28,22 +29,8 @@ export default function TournamentDetail() {
   const navigate = useNavigate();
   const urlParams = new URLSearchParams(window.location.search);
   const tournamentId = urlParams.get('id');
-  const [user, setUser] = useState(null);
+  const { isAdmin, user } = useAuth();
   const queryClient = useQueryClient();
-
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const currentUser = await base44.auth.me();
-        setUser(currentUser);
-      } catch (error) {
-        setUser(null);
-      }
-    };
-    loadUser();
-  }, []);
-
-  const isAdmin = user?.role === 'admin';
 
   // State for player stats panel - must be before any conditional returns
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
@@ -53,53 +40,50 @@ export default function TournamentDetail() {
 
   const { data: tournament, isLoading } = useQuery({
     queryKey: ['tournament', tournamentId],
-    queryFn: async () => {
-      const tournaments = await base44.entities.Tournament.list();
-      return tournaments.find(t => t.id === tournamentId);
-    },
+    queryFn: () => torneosApi.get(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: teams } = useQuery({
+  const { data: teams = [] } = useQuery({
     queryKey: ['teams', tournamentId],
-    queryFn: () => base44.entities.Team.filter({ tournament_id: tournamentId }, 'numero'),
-    initialData: [],
+    queryFn: () => equiposApi.byTorneo(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: matches } = useQuery({
+  const { data: matches = [] } = useQuery({
     queryKey: ['matches', tournamentId],
-    queryFn: () => base44.entities.Match.filter({ tournament_id: tournamentId }, 'numero_partido'),
-    initialData: [],
+    queryFn: () => partidosApi.byTorneo(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: allPlayers } = useQuery({
+  const { data: allPlayers = [] } = useQuery({
     queryKey: ['players'],
-    queryFn: () => base44.entities.Player.list(),
-    initialData: [],
+    queryFn: playersApi.list,
   });
 
-  const { data: allTeams } = useQuery({
-    queryKey: ['all-teams'],
-    queryFn: () => base44.entities.Team.list(),
-    initialData: [],
+  const { data: allTournaments = [] } = useQuery({
+    queryKey: ['torneos'],
+    queryFn: torneosApi.list,
   });
 
-  const { data: allMatches } = useQuery({
-    queryKey: ['all-matches'],
-    queryFn: () => base44.entities.Match.list(),
-    initialData: [],
+  const { data: allTeams = [] } = useQuery({
+    queryKey: ['allTeams'],
+    queryFn: equiposApi.listAll,
   });
 
-  const { data: allTournaments } = useQuery({
-    queryKey: ['all-tournaments'],
-    queryFn: () => base44.entities.Tournament.list(),
-    initialData: [],
+  const { data: allMatches = [] } = useQuery({
+    queryKey: ['allMatches'],
+    queryFn: partidosApi.listAll,
+  });
+
+  const { data: participantes = [] } = useQuery({
+    queryKey: ['torneo-jugadores', tournamentId],
+    queryFn: () => torneoJugadores.byTorneo(tournamentId),
+    enabled: !!tournamentId,
   });
 
   const updateTournamentMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Tournament.update(id, data),
+    mutationFn: ({ id, data }) => torneosApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tournament', tournamentId] });
       toast.success("Configuración actualizada");
@@ -107,23 +91,9 @@ export default function TournamentDetail() {
   });
 
   const deleteTournamentMutation = useMutation({
-    mutationFn: async (tournamentIdToDelete) => {
-      const matchesToDelete = await base44.entities.Match.filter({ tournament_id: tournamentIdToDelete });
-      for (const match of matchesToDelete) {
-        await base44.entities.Match.delete(match.id);
-      }
-      
-      const teamsToDelete = await base44.entities.Team.filter({ tournament_id: tournamentIdToDelete });
-      for (const team of teamsToDelete) {
-        await base44.entities.Team.delete(team.id);
-      }
-      
-      await base44.entities.Tournament.delete(tournamentIdToDelete);
-    },
+    mutationFn: (id) => torneosApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tournaments'] });
-      queryClient.invalidateQueries({ queryKey: ['teams'] });
-      queryClient.invalidateQueries({ queryKey: ['matches'] });
       toast.success("Torneo eliminado completamente");
       navigate(createPageUrl("Home"));
     },
@@ -258,9 +228,6 @@ export default function TournamentDetail() {
     );
   }
 
-  const participantes = allPlayers.filter(p => 
-    tournament.jugadores_seleccionados?.includes(p.id)
-  );
 
   const showChat = tournament.estado === 'en_curso' || tournament.estado === 'equipos_armados' || tournament.estado === 'configuracion';
   const showComments = tournament.estado === 'finalizado';
@@ -414,12 +381,9 @@ export default function TournamentDetail() {
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-slate-600 shrink-0" />
                           <p className="font-semibold text-slate-900 text-sm">
-                            {format(new Date(tournament.fecha_inicio), "d 'de' MMMM, yyyy", { locale: es })}
+                            {format(new Date(tournament.fecha), "d 'de' MMMM, yyyy", { locale: es })}
                           </p>
                         </div>
-                        <p className="text-xs text-slate-600 ml-6">
-                          {format(new Date(tournament.fecha_inicio), "HH:mm", { locale: es })} hs
-                        </p>
                       </div>
 
                       <div>
@@ -443,7 +407,7 @@ export default function TournamentDetail() {
                         <div>
                           <p className="text-xs text-slate-500 mb-1">Duración</p>
                           <p className="font-semibold text-slate-900 text-xs">
-                            {tournament.duracion_partido_minutos} min
+                            {tournament.duracion_partido_min} min
                           </p>
                         </div>
 
@@ -523,7 +487,7 @@ export default function TournamentDetail() {
                     </div>
                     <div className="pt-3 border-t border-slate-200">
                       <p className="text-xs text-slate-500">Presupuesto</p>
-                      <p className="text-2xl md:text-3xl font-bold text-slate-900">₪{tournament.costo_total}</p>
+                      <p className="text-2xl md:text-3xl font-bold text-slate-900">{tournament.costo_total != null ? `₪${tournament.costo_total}` : '—'}</p>
                     </div>
                   </CardContent>
                 </Card>

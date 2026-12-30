@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { torneos as torneosApi, players as playersApi, equipos as equiposApi, partidos as partidosApi, torneoJugadores } from "@/api/db";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -9,6 +9,58 @@ import PlayerSelector from "../components/organize/PlayerSelector";
 import CaptainSelector from "../components/organize/CaptainSelector";
 import OrganizationMethodSelector from "../components/organize/OrganizationMethodSelector";
 import ManualTeamOrganizer from "../components/organize/ManualTeamOrganizer";
+
+// ─── Algorithmic team balancing (replaces LLM) ───────────────────────────────
+function balanceTeams(playersData, numTeams, captainIds) {
+  const effectiveRating = (p) =>
+    p.genero === 'masculino' ? p.calificacion + 0.5 : p.calificacion;
+
+  const teamsArr = captainIds.map((captainId, i) => ({
+    numero: i + 1,
+    capitan_id: captainId,
+    jugadores_ids: [captainId],
+    totalRating: effectiveRating(playersData.find(p => p.id === captainId) || { calificacion: 3, genero: 'masculino' }),
+  }));
+
+  const remaining = playersData
+    .filter(p => !captainIds.includes(p.id))
+    .sort((a, b) => effectiveRating(b) - effectiveRating(a));
+
+  // Distribute women first if possible
+  const women = remaining.filter(p => p.genero === 'femenino');
+  const men = remaining.filter(p => p.genero !== 'femenino');
+
+  const addToWeakestTeam = (player) => {
+    const weakest = teamsArr.reduce((a, b) => a.totalRating <= b.totalRating ? a : b);
+    weakest.jugadores_ids.push(player.id);
+    weakest.totalRating += effectiveRating(player);
+  };
+
+  women.forEach(addToWeakestTeam);
+  men.forEach(addToWeakestTeam);
+
+  const animales = [
+    { animal: "Tigres", origen: "Asia" },
+    { animal: "Lobos", origen: "Europa" },
+    { animal: "Delfines", origen: "Mediterráneo" },
+    { animal: "Águilas", origen: "América" },
+    { animal: "Leones", origen: "África" },
+    { animal: "Osos", origen: "Norte América" },
+    { animal: "Panteras", origen: "Amazonas" },
+    { animal: "Halcones", origen: "Oriente" },
+  ];
+
+  return teamsArr.map((t, index) => {
+    const a = animales[index] || { animal: "Guerreros", origen: "TLV" };
+    return {
+      id: `team-${index}`,
+      nombre: `Equipo ${t.numero} - ${a.animal} de ${a.origen}`,
+      numero: t.numero,
+      capitan_id: t.capitan_id,
+      jugadores_ids: t.jugadores_ids,
+    };
+  });
+}
 
 export default function OrganizeTeams() {
   const navigate = useNavigate();
@@ -27,31 +79,33 @@ export default function OrganizeTeams() {
 
   const { data: tournament } = useQuery({
     queryKey: ['tournament', tournamentId],
-    queryFn: async () => {
-      const tournaments = await base44.entities.Tournament.list();
-      return tournaments.find(t => t.id === tournamentId);
-    },
+    queryFn: () => torneosApi.get(tournamentId),
     enabled: !!tournamentId,
   });
 
-  const { data: allPlayers } = useQuery({
+  const { data: allPlayers = [] } = useQuery({
     queryKey: ['players'],
-    queryFn: () => base44.entities.Player.list('nombre'),
-    initialData: [],
+    queryFn: playersApi.list,
+  });
+
+  const { data: existingParticipantes = [] } = useQuery({
+    queryKey: ['torneo-jugadores', tournamentId],
+    queryFn: () => torneoJugadores.byTorneo(tournamentId),
+    enabled: !!tournamentId,
   });
 
   const updateTournamentMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Tournament.update(id, data),
+    mutationFn: ({ id, data }) => torneosApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tournament', tournamentId] });
     },
   });
 
   useEffect(() => {
-    if (tournament?.jugadores_seleccionados) {
-      setSelectedPlayerIds(tournament.jugadores_seleccionados);
+    if (existingParticipantes.length > 0) {
+      setSelectedPlayerIds(existingParticipantes.map(p => p.id));
     }
-  }, [tournament]);
+  }, [existingParticipantes]);
 
   if (!tournamentId || !tournament) {
     return (
@@ -77,10 +131,7 @@ export default function OrganizeTeams() {
   };
 
   const handleContinueToStep2 = async () => {
-    await updateTournamentMutation.mutateAsync({
-      id: tournamentId,
-      data: { jugadores_seleccionados: selectedPlayerIds }
-    });
+    await torneoJugadores.setForTorneo(tournamentId, selectedPlayerIds);
     setCaptains(Array(numTeams).fill(null));
     setStep(2);
   };
@@ -91,9 +142,8 @@ export default function OrganizeTeams() {
 
   const handleSelectMethod = async (method) => {
     setOrganizationMethod(method);
-    
+
     if (method === 'manual') {
-      // Inicializar equipos vacíos con solo capitanes
       const animales = [
         { animal: "Tigres", origen: "Asia" },
         { animal: "Lobos", origen: "Europa" },
@@ -102,7 +152,7 @@ export default function OrganizeTeams() {
         { animal: "Leones", origen: "África" },
         { animal: "Osos", origen: "Norte América" },
         { animal: "Panteras", origen: "Amazonas" },
-        { animal: "Halcones", origen: "Oriente" }
+        { animal: "Halcones", origen: "Oriente" },
       ];
 
       const initialTeams = captains.map((captainId, index) => {
@@ -112,7 +162,7 @@ export default function OrganizeTeams() {
           nombre: `Equipo ${index + 1} - ${animal.animal} de ${animal.origen}`,
           numero: index + 1,
           capitan_id: captainId,
-          jugadores_ids: [captainId]
+          jugadores_ids: [captainId],
         };
       });
 
@@ -120,262 +170,150 @@ export default function OrganizeTeams() {
       setUnassignedPlayers(selectedPlayerIds.filter(id => !captains.includes(id)));
       setStep(4);
     } else {
-      // Organizar con IA
       await handleOrganizeWithAI();
     }
   };
 
   const handleOrganizeWithAI = async () => {
     setIsOrganizing(true);
-
     const playersData = selectedPlayers.map(p => ({
       id: p.id,
       nombre: p.nombre,
       calificacion: p.calificacion,
       genero: p.genero,
-      is_captain: captains.includes(p.id)
     }));
 
-    const mujeres = playersData.filter(p => p.genero === 'femenino');
-    const hombres = playersData.filter(p => p.genero === 'masculino');
-    const minWomenPerTeam = Math.floor(mujeres.length / numTeams);
-    const canGuaranteeWomen = minWomenPerTeam >= 1;
-
-    const result = await base44.integrations.Core.InvokeLLM({
-      prompt: `Eres un asistente que organiza equipos de beach vóley de manera equilibrada.
-
-Datos:
-- Número de equipos: ${numTeams}
-- Jugadores por equipo: ${tournament.jugadores_por_equipo}
-- Jugadores disponibles: ${JSON.stringify(playersData)}
-- Mujeres disponibles: ${mujeres.length}
-- Hombres disponibles: ${hombres.length}
-
-Instrucciones CRÍTICAS (en orden de prioridad):
-1. Los jugadores marcados como "is_captain: true" DEBEN ser capitanes y estar en equipos DIFERENTES.
-2. ${canGuaranteeWomen ?
-  `Distribuye las MUJERES de manera EQUITATIVA: cada equipo debe tener AL MENOS 1 mujer. Si hay mujeres extra, distribúyelas equitativamente.` :
-  `Distribuye las MUJERES de manera EQUITATIVA en los equipos (el mismo número por equipo, o diferencia máxima de 1).`}
-3. Al evaluar niveles de equipos, considera que un hombre nivel 4 es equivalente a una mujer nivel 5 (los hombres tienen ventaja física). Por lo tanto, al balancear equipos ajusta: calificacion_efectiva = genero === "masculino" ? calificacion + 0.5 : calificacion.
-4. Equilibra los equipos por calificación efectiva para que el promedio de cada equipo sea lo más similar posible.
-5. Cada equipo debe tener exactamente ${tournament.jugadores_por_equipo} jugadores.
-
-Responde SOLO con el JSON solicitado, sin explicaciones adicionales.`,
-      response_json_schema: {
-        type: "object",
-        properties: {
-          equipos: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                numero: { type: "number" },
-                jugadores_ids: {
-                  type: "array",
-                  items: { type: "string" }
-                },
-                capitan_id: { type: "string" }
-              }
-            }
-          }
-        }
-      }
-    });
-
-    const animales = [
-      { animal: "Tigres", origen: "Asia" },
-      { animal: "Lobos", origen: "Europa" },
-      { animal: "Delfines", origen: "Mediterráneo" },
-      { animal: "Águilas", origen: "América" },
-      { animal: "Leones", origen: "África" },
-      { animal: "Osos", origen: "Norte América" },
-      { animal: "Panteras", origen: "Amazonas" },
-      { animal: "Halcones", origen: "Oriente" }
-    ];
-
-    const organizedTeams = result.equipos.map((equipo, index) => {
-      const animal = animales[index] || { animal: "Guerreros", origen: "TLV" };
-      return {
-        id: `team-${index}`,
-        nombre: `Equipo ${equipo.numero} - ${animal.animal} de ${animal.origen}`,
-        numero: equipo.numero,
-        capitan_id: equipo.capitan_id,
-        jugadores_ids: equipo.jugadores_ids
-      };
-    });
-
+    const organizedTeams = balanceTeams(playersData, numTeams, captains.filter(Boolean));
     setTeams(organizedTeams);
     setUnassignedPlayers([]);
     setIsOrganizing(false);
-    setStep(5); // Paso de revisión después de AI
+    setStep(5);
   };
 
   const handleConfirmTeams = async () => {
     setIsOrganizing(true);
 
-    // Borrar equipos existentes si los hay
-    const existingTeams = await base44.entities.Team.filter({ tournament_id: tournamentId });
-    for (const team of existingTeams) {
-      await base44.entities.Team.delete(team.id);
-    }
-
-    // Borrar partidos existentes si los hay
-    const existingMatches = await base44.entities.Match.filter({ tournament_id: tournamentId });
-    for (const match of existingMatches) {
-      await base44.entities.Match.delete(match.id);
-    }
-
-    const playersData = selectedPlayers.map(p => ({
-      id: p.id,
-      calificacion: p.calificacion
-    }));
+    // Limpiar equipos y partidos existentes
+    await equiposApi.deleteByTorneo(tournamentId);
+    await partidosApi.deleteByTorneo(tournamentId);
 
     // Asignar grupos si el formato es por grupos
     let teamsWithGroups = teams;
     if (tournament.formato === 'grupos') {
-      const numTeamsTotal = teams.length;
-      const teamsPerGroup = Math.ceil(numTeamsTotal / 2);
-      
+      const teamsPerGroup = Math.ceil(teams.length / 2);
       teamsWithGroups = teams.map((team, index) => ({
         ...team,
-        grupo: index < teamsPerGroup ? 'A' : 'B'
+        grupo: index < teamsPerGroup ? 'A' : 'B',
       }));
     }
 
-    const teamsToCreate = teamsWithGroups.map(team => {
-      const jugadoresCalificaciones = team.jugadores_ids.map(id => {
-        const player = playersData.find(p => p.id === id);
-        return player ? player.calificacion : 3;
-      });
-      const promedio = jugadoresCalificaciones.reduce((a, b) => a + b, 0) / jugadoresCalificaciones.length;
-
-      return {
-        tournament_id: tournamentId,
+    // Crear equipos y sus jugadores
+    const createdTeams = [];
+    for (const team of teamsWithGroups) {
+      const equipo = await equiposApi.create({
+        torneo_id: tournamentId,
         nombre: team.nombre,
         numero: team.numero,
-        capitan_id: team.capitan_id,
-        jugadores_ids: team.jugadores_ids,
-        promedio_calificacion: parseFloat(promedio.toFixed(2)),
-        grupo: team.grupo || null
-      };
-    });
+        grupo: team.grupo || null,
+      });
 
-    await base44.entities.Team.bulkCreate(teamsToCreate);
+      for (const jugadorId of team.jugadores_ids) {
+        await equiposApi.addJugador(equipo.id, jugadorId, jugadorId === team.capitan_id);
+      }
 
-    const createdTeams = await base44.entities.Team.filter({ tournament_id: tournamentId });
-    const matches = [];
-    const startTime = new Date(tournament.fecha_inicio);
+      createdTeams.push({ ...equipo, jugadores_ids: team.jugadores_ids, capitan_id: team.capitan_id });
+    }
+
+    // Generar fixture
+    const startTime = new Date(tournament.fecha);
+    const duracion = tournament.duracion_partido_min || 30;
+    const matchesToCreate = [];
 
     if (tournament.formato === 'todos_contra_todos') {
-      const allMatches = [];
+      const allPairings = [];
       for (let i = 0; i < createdTeams.length; i++) {
         for (let j = i + 1; j < createdTeams.length; j++) {
-          allMatches.push({
-            team1: createdTeams[i],
-            team2: createdTeams[j]
-          });
+          allPairings.push({ team1: createdTeams[i], team2: createdTeams[j] });
         }
       }
 
-      const orderedMatches = [];
+      const ordered = [];
       const teamLastPlayed = new Map();
+      const remaining = [...allPairings];
 
-      while (allMatches.length > 0) {
-        let bestMatchIndex = -1;
+      while (remaining.length > 0) {
+        let bestIdx = 0;
         let bestScore = -1;
-
-        for (let i = 0; i < allMatches.length; i++) {
-          const match = allMatches[i];
-          const team1LastPlayed = teamLastPlayed.get(match.team1.id) || -Infinity;
-          const team2LastPlayed = teamLastPlayed.get(match.team2.id) || -Infinity;
-
-          const minGapSinceLastPlayed = Math.min(
-            orderedMatches.length - team1LastPlayed,
-            orderedMatches.length - team2LastPlayed
-          );
-
-          if (minGapSinceLastPlayed > bestScore) {
-            bestScore = minGapSinceLastPlayed;
-            bestMatchIndex = i;
-          }
+        for (let i = 0; i < remaining.length; i++) {
+          const m = remaining[i];
+          const t1Last = teamLastPlayed.get(m.team1.id) ?? -Infinity;
+          const t2Last = teamLastPlayed.get(m.team2.id) ?? -Infinity;
+          const score = Math.min(ordered.length - t1Last, ordered.length - t2Last);
+          if (score > bestScore) { bestScore = score; bestIdx = i; }
         }
-
-        if (bestMatchIndex >= 0) {
-          const selectedMatch = allMatches.splice(bestMatchIndex, 1)[0];
-          orderedMatches.push(selectedMatch);
-          teamLastPlayed.set(selectedMatch.team1.id, orderedMatches.length - 1);
-          teamLastPlayed.set(selectedMatch.team2.id, orderedMatches.length - 1);
-        } else {
-          if (allMatches.length > 0) {
-            const selectedMatch = allMatches.splice(0, 1)[0];
-            orderedMatches.push(selectedMatch);
-            teamLastPlayed.set(selectedMatch.team1.id, orderedMatches.length - 1);
-            teamLastPlayed.set(selectedMatch.team2.id, orderedMatches.length - 1);
-          }
-        }
+        const sel = remaining.splice(bestIdx, 1)[0];
+        ordered.push(sel);
+        teamLastPlayed.set(sel.team1.id, ordered.length - 1);
+        teamLastPlayed.set(sel.team2.id, ordered.length - 1);
       }
 
-      orderedMatches.forEach((match, index) => {
-        const matchTime = new Date(startTime.getTime() + index * tournament.duracion_partido_minutos * 60000);
-        matches.push({
-          tournament_id: tournamentId,
-          equipo1_id: match.team1.id,
-          equipo2_id: match.team2.id,
+      ordered.forEach((m, index) => {
+        const matchTime = new Date(startTime.getTime() + index * duracion * 60000);
+        matchesToCreate.push({
+          torneo_id: tournamentId,
+          equipo1_id: m.team1.id,
+          equipo2_id: m.team2.id,
           numero_partido: index + 1,
           horario_estimado: matchTime.toISOString(),
           estado: 'pendiente',
-          fase: 'fase_grupos'
+          fase: 'fase_grupos',
         });
       });
     } else if (tournament.formato === 'grupos') {
-      // Dividir equipos en 2 grupos
       const grupoA = createdTeams.filter(t => t.grupo === 'A');
       const grupoB = createdTeams.filter(t => t.grupo === 'B');
-
       let matchNumber = 1;
 
-      // Crear partidos para Grupo A (todos contra todos)
       for (let i = 0; i < grupoA.length; i++) {
         for (let j = i + 1; j < grupoA.length; j++) {
-          const matchTime = new Date(startTime.getTime() + (matchNumber - 1) * tournament.duracion_partido_minutos * 60000);
-          matches.push({
-            tournament_id: tournamentId,
+          const matchTime = new Date(startTime.getTime() + (matchNumber - 1) * duracion * 60000);
+          matchesToCreate.push({
+            torneo_id: tournamentId,
             equipo1_id: grupoA[i].id,
             equipo2_id: grupoA[j].id,
             numero_partido: matchNumber++,
             horario_estimado: matchTime.toISOString(),
             estado: 'pendiente',
             fase: 'fase_grupos',
-            grupo: 'A'
+            grupo: 'A',
           });
         }
       }
 
-      // Crear partidos para Grupo B (todos contra todos)
       for (let i = 0; i < grupoB.length; i++) {
         for (let j = i + 1; j < grupoB.length; j++) {
-          const matchTime = new Date(startTime.getTime() + (matchNumber - 1) * tournament.duracion_partido_minutos * 60000);
-          matches.push({
-            tournament_id: tournamentId,
+          const matchTime = new Date(startTime.getTime() + (matchNumber - 1) * duracion * 60000);
+          matchesToCreate.push({
+            torneo_id: tournamentId,
             equipo1_id: grupoB[i].id,
             equipo2_id: grupoB[j].id,
             numero_partido: matchNumber++,
             horario_estimado: matchTime.toISOString(),
             estado: 'pendiente',
             fase: 'fase_grupos',
-            grupo: 'B'
+            grupo: 'B',
           });
         }
       }
     }
 
-    if (matches.length > 0) {
-      await base44.entities.Match.bulkCreate(matches);
+    for (const partido of matchesToCreate) {
+      await partidosApi.create(partido);
     }
 
     await updateTournamentMutation.mutateAsync({
       id: tournamentId,
-      data: { estado: 'equipos_armados' }
+      data: { estado: 'equipos_armados' },
     });
 
     setIsOrganizing(false);
@@ -383,7 +321,6 @@ Responde SOLO con el JSON solicitado, sin explicaciones adicionales.`,
   };
 
   const handleBackFromReview = () => {
-    // Permitir reorganizar manualmente
     setUnassignedPlayers([]);
     setStep(4);
   };
@@ -393,7 +330,7 @@ Responde SOLO con el JSON solicitado, sin explicaciones adicionales.`,
     2: 'Elige los capitanes de cada equipo',
     3: '¿Cómo deseas organizar los equipos?',
     4: 'Arrastra jugadores para formar los equipos',
-    5: 'Revisa los equipos organizados por IA'
+    5: 'Revisa los equipos organizados',
   };
 
   return (
@@ -474,19 +411,17 @@ Responde SOLO con el JSON solicitado, sin explicaciones adicionales.`,
         )}
 
         {step === 5 && (
-          <div className="space-y-4">
-            <ManualTeamOrganizer
-              teams={teams}
-              unassignedPlayers={unassignedPlayers}
-              onTeamsChange={setTeams}
-              onUnassignedChange={setUnassignedPlayers}
-              onBack={handleBackFromReview}
-              onConfirm={handleConfirmTeams}
-              isConfirming={isOrganizing}
-              playersData={selectedPlayers}
-              playersPerTeam={tournament.jugadores_por_equipo}
-            />
-          </div>
+          <ManualTeamOrganizer
+            teams={teams}
+            unassignedPlayers={unassignedPlayers}
+            onTeamsChange={setTeams}
+            onUnassignedChange={setUnassignedPlayers}
+            onBack={handleBackFromReview}
+            onConfirm={handleConfirmTeams}
+            isConfirming={isOrganizing}
+            playersData={selectedPlayers}
+            playersPerTeam={tournament.jugadores_por_equipo}
+          />
         )}
       </div>
     </div>
