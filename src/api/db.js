@@ -355,57 +355,67 @@ export const plantillas = {
 
 export const usuarios = {
   list: async () => {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.rpc('list_users');
     if (error) throw error;
-    return data;
+    return data ?? [];
   },
 
   create: async ({ nombre, pin, es_admin = false }) => {
-    const { data, error } = await supabase
-      .from('users')
-      .insert({ nombre, pin, es_admin })
-      .select()
-      .single();
+    const { data, error } = await supabase.functions.invoke('create-user', {
+      body: { nombre, contrasena: pin, es_admin },
+    });
     if (error) throw error;
+    if (data?.error) throw new Error(data.error);
     return data;
   },
 
   update: async (id, changes) => {
-    const { data, error } = await supabase
-      .from('users')
-      .update(changes)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) throw error;
-    return data;
+    if ('es_admin' in changes) {
+      const { error } = await supabase.rpc('admin_update_user_role', {
+        p_target_id: id,
+        p_es_admin:  changes.es_admin,
+      });
+      if (error) throw error;
+    }
   },
 };
 
-// ─── Auth simple ───────────────────────────────────────────────────────────
+// ─── Auth ─────────────────────────────────────────────────────────────────
+// El login usa Supabase Auth. La sesión (JWT) la gestiona el cliente de
+// Supabase automáticamente y es la que RLS usa en cada request.
+
+function nombreToEmail(nombre) {
+  return nombre.trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')  // quitar marcas de acento
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    + '@lda.internal';
+}
 
 export const auth = {
-  login: async (nombre, pin) => {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('nombre', nombre)
-      .eq('pin', pin)
-      .single();
-    if (error || !data) throw new Error('Nombre o PIN incorrectos');
-    localStorage.setItem('lda_user', JSON.stringify(data));
+  login: async (nombre, contrasena) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: nombreToEmail(nombre),
+      password: contrasena,
+    });
+    if (error) throw new Error('Nombre o contraseña incorrectos');
+    const { data } = await supabase.rpc('get_current_user');
+    return data?.[0] ?? null;
+  },
+
+  logout: async () => {
+    await supabase.auth.signOut();
+  },
+
+  createFirstAdmin: async (nombre, contrasena) => {
+    const { data, error } = await supabase.functions.invoke('create-user', {
+      body: { nombre, contrasena },
+    });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
     return data;
-  },
-
-  me: () => {
-    const raw = localStorage.getItem('lda_user');
-    return raw ? JSON.parse(raw) : null;
-  },
-
-  logout: () => {
-    localStorage.removeItem('lda_user');
   },
 };

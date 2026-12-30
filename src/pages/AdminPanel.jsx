@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { usuarios } from "@/api/db";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,10 +18,11 @@ import {
 } from "@/components/ui/dialog";
 
 export default function AdminPanel() {
+  const { user } = useAuth();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newNombre, setNewNombre] = useState("");
   const [newPin, setNewPin] = useState("");
-  const [newEsAdmin, setNewEsAdmin] = useState(false);
+  const [newEsAdmin] = useState(true);
   const queryClient = useQueryClient();
 
   const { data: users = [], isLoading } = useQuery({
@@ -167,27 +169,18 @@ export default function AdminPanel() {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="new-pin">PIN</Label>
+                  <Label htmlFor="new-pin">Contraseña</Label>
                   <Input
                     id="new-pin"
                     type="password"
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value)}
-                    placeholder="PIN de acceso"
+                    placeholder="Contraseña de acceso"
                     className="mt-1"
                     autoComplete="new-password"
                   />
                 </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="new-es-admin"
-                    type="checkbox"
-                    checked={newEsAdmin}
-                    onChange={(e) => setNewEsAdmin(e.target.checked)}
-                    className="w-4 h-4"
-                  />
-                  <Label htmlFor="new-es-admin">Administrador</Label>
-                </div>
+                <p className="text-sm text-slate-500">Los usuarios creados desde este panel tienen acceso de administrador.</p>
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>

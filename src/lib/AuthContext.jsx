@@ -1,4 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import { supabase } from '@/api/supabaseClient';
 import { auth } from '@/api/db';
 
 const AuthContext = createContext();
@@ -7,20 +8,39 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const loadProfile = async () => {
+    const { data } = await supabase.rpc('get_current_user');
+    setUser(data?.[0] ?? null);
+  };
+
   useEffect(() => {
-    const stored = auth.me();
-    setUser(stored);
-    setIsLoading(false);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        loadProfile().finally(() => setIsLoading(false));
+      } else {
+        setIsLoading(false);
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) {
+        loadProfile();
+      } else {
+        setUser(null);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
-  const login = async (nombre, pin) => {
-    const u = await auth.login(nombre, pin);
+  const login = async (nombre, contrasena) => {
+    const u = await auth.login(nombre, contrasena);
     setUser(u);
     return u;
   };
 
-  const logout = () => {
-    auth.logout();
+  const logout = async () => {
+    await auth.logout();
     setUser(null);
   };
 
