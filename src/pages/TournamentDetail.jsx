@@ -44,7 +44,7 @@ export default function TournamentDetail() {
     enabled: !!tournamentId,
   });
 
-  const { data: teams = [] } = useQuery({
+  const { data: teams = [], error: teamsError } = useQuery({
     queryKey: ['teams', tournamentId],
     queryFn: () => equiposApi.byTorneo(tournamentId),
     enabled: !!tournamentId,
@@ -253,6 +253,11 @@ export default function TournamentDetail() {
   return (
     <div className="min-h-screen p-3 md:p-6">
       <div className="max-w-7xl mx-auto">
+        {teamsError && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+            Error al cargar equipos: {teamsError.message}
+          </div>
+        )}
         {/* Header Section */}
         <div className="mb-4 md:mb-6">
           <div className="flex items-center gap-3 mb-3">

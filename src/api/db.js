@@ -142,7 +142,7 @@ export const equipos = {
         *,
         equipo_jugadores (
           es_capitan,
-          jugador:players (id, nombre, genero, created_at)
+          jugador:players (${playerCols()})
         )
       `)
       .eq('torneo_id', torneoId)
@@ -285,7 +285,7 @@ export const torneoJugadores = {
   byTorneo: async (torneoId) => {
     const { data, error } = await supabase
       .from('torneo_jugadores')
-      .select('jugador:players(id, nombre, genero, created_at)')
+      .select(`jugador:players(${playerCols()})`)
       .eq('torneo_id', torneoId);
     if (error) throw error;
     return data.map(r => r.jugador);

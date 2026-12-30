@@ -46,7 +46,7 @@ export default function Players() {
 
   const queryClient = useQueryClient();
 
-  const { data: players = [], isLoading } = useQuery({
+  const { data: players = [], isLoading, error: playersError } = useQuery({
     queryKey: ['players'],
     queryFn: playersApi.list,
   });
@@ -283,6 +283,11 @@ export default function Players() {
   return (
     <div className="min-h-screen p-3 md:p-6 bg-slate-50">
       <div className="max-w-7xl mx-auto">
+        {playersError && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+            Error al cargar jugadores: {playersError.message}
+          </div>
+        )}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-slate-800">Jugadores</h1>
