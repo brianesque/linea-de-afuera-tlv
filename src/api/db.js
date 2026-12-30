@@ -385,7 +385,14 @@ export const usuarios = {
 // Supabase automáticamente y es la que RLS usa en cada request.
 
 function nombreToEmail(nombre) {
-  return `${nombre.trim().toLowerCase().replace(/\s+/g, '_')}@lda.internal`;
+  return nombre.trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')  // quitar marcas de acento
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    + '@lda.internal';
 }
 
 export const auth = {

@@ -17,6 +17,19 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// Convierte nombre a email válido: quita acentos, reemplaza ñ, elimina
+// caracteres no ASCII. "José Nuñez" → "jose_nunez@lda.internal"
+function nombreToEmail(nombre: string): string {
+  return nombre.trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')  // quitar marcas de acento
+    .replace(/[^a-z0-9]/g, '_')       // todo lo que no sea letra o dígito → _
+    .replace(/_+/g, '_')              // colapsar underscores seguidos
+    .replace(/^_|_$/g, '')            // recortar underscores al inicio/fin
+    + '@lda.internal';
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
@@ -66,16 +79,17 @@ Deno.serve(async (req) => {
     return json({ error: 'nombre y contrasena son obligatorios' }, 400);
   }
 
-  const email = `${nombre.trim().toLowerCase().replace(/\s+/g, '_')}@lda.internal`;
+  const email = nombreToEmail(nombre);
 
   const { data: authData, error: createError } = await admin.auth.admin.createUser({
     email,
     password: contrasena,
     email_confirm: true,
-    user_metadata: {
-      nombre:   nombre.trim(),
-      es_admin: firstRun ? true : es_admin,
-    },
+    // nombre va en user_metadata (visible para el usuario)
+    user_metadata: { nombre: nombre.trim() },
+    // es_admin va en app_metadata: solo escribible con service role key,
+    // así un signUp directo con la clave anon no puede auto-asignarse admin.
+    app_metadata: { es_admin: firstRun ? true : es_admin },
   });
 
   if (createError) {
@@ -86,7 +100,6 @@ Deno.serve(async (req) => {
   }
 
   // El trigger handle_new_auth_user() inserta en users automáticamente.
-  // Esperamos la fila antes de responder.
   const { data: userData } = await admin
     .from('users')
     .select('id, nombre, es_admin, created_at')

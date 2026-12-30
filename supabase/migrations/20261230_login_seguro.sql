@@ -1,6 +1,24 @@
 -- Migración: login con Supabase Auth + RLS en todas las tablas
--- Ejecutar en Supabase > SQL Editor ANTES de fusionar el PR.
 -- No aplica cambios a los datos de torneos, jugadores ni resultados.
+--
+-- ── ORDEN DE DESPLIEGUE ────────────────────────────────────────────────────
+-- Seguir este orden para que el corte de escritura sea mínimo (~2 min):
+--
+-- PASO 1 (Dashboard): Authentication → Providers → Email → desactivar
+--         "Enable Signups" (impide que alguien cree cuenta con la clave anon).
+--
+-- PASO 2 (Dashboard → Edge Functions): desplegar la función create-user.
+--
+-- PASO 3 (SQL Editor): ejecutar esta migración.
+--         Tras aplicarla, la lectura de torneos/jugadores sigue funcionando
+--         para cualquiera (políticas anon). Solo escritura requiere login.
+--         La app publicada (versión anterior) seguirá leyendo sin problema;
+--         las escrituras admin fallarán hasta que el nuevo código esté activo.
+--
+-- PASO 4 (GitHub): fusionar el PR → Vercel despliega el nuevo frontend (~2 min).
+--
+-- PASO 5 (App): abrir la app, crear el primer admin con nombre + contraseña.
+-- ─────────────────────────────────────────────────────────────────────────
 
 -- ── 1. Columna auth_id en users ───────────────────────────────────────────
 -- Vincula cada fila al usuario de Supabase Auth.
@@ -8,6 +26,14 @@
 ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_id uuid
   REFERENCES auth.users(id) ON DELETE CASCADE;
 ALTER TABLE users ALTER COLUMN pin DROP NOT NULL;
+
+-- ── 1b. Limpiar PINs en texto plano de filas del sistema anterior ──────────
+-- Las filas creadas antes de la migración tienen auth_id = NULL y un PIN en
+-- texto plano. Ahora que la autenticación la maneja Supabase Auth, ya no
+-- se necesita ese dato. Se borra antes de habilitar RLS para no dejar
+-- credenciales legibles expuestas.
+-- (pin ya será nullable tras el ALTER de arriba)
+UPDATE users SET pin = NULL WHERE auth_id IS NULL;
 
 -- ── 2. Detectar primer uso ─────────────────────────────────────────────────
 -- Devuelve true si no hay ningún usuario vinculado a Supabase Auth todavía.
@@ -42,9 +68,12 @@ $$;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
 -- ── 4. Trigger: al crear un usuario en Supabase Auth, agrega a users ───────
--- La función Edge Function create-user llama a auth.admin.createUser() y
--- pasa nombre y es_admin en raw_user_meta_data.
--- El primer usuario auth-vinculado siempre queda como admin.
+-- La Edge Function pasa nombre en raw_user_meta_data y es_admin en
+-- raw_app_meta_data. raw_app_meta_data solo puede escribirlo la service role
+-- key, así que un signUp directo con la clave anon no puede auto-asignarse
+-- el rol de admin aunque pase es_admin: true en su propio metadata.
+-- Si existe una fila con el mismo nombre y sin auth_id (usuario del sistema
+-- anterior), la actualiza en lugar de insertar una nueva.
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -54,20 +83,33 @@ AS $$
 DECLARE
   v_linked_count int;
   v_es_admin     boolean;
+  v_nombre       text;
 BEGIN
   SELECT count(*) INTO v_linked_count FROM users WHERE auth_id IS NOT NULL;
 
+  v_nombre := COALESCE(
+    NEW.raw_user_meta_data->>'nombre',
+    split_part(NEW.email, '@', 1)
+  );
+
+  -- es_admin viene de app_metadata (service role only); nunca de user_metadata
   v_es_admin := CASE
     WHEN v_linked_count = 0 THEN true
-    ELSE COALESCE((NEW.raw_user_meta_data->>'es_admin')::boolean, false)
+    ELSE COALESCE((NEW.raw_app_meta_data->>'es_admin')::boolean, false)
   END;
 
-  INSERT INTO users (auth_id, nombre, es_admin)
-  VALUES (
-    NEW.id,
-    COALESCE(NEW.raw_user_meta_data->>'nombre', split_part(NEW.email, '@', 1)),
-    v_es_admin
-  );
+  -- Si ya existe una fila con ese nombre del sistema anterior, vincularla
+  UPDATE users
+    SET auth_id  = NEW.id,
+        es_admin = v_es_admin
+  WHERE nombre   = v_nombre
+    AND auth_id IS NULL;
+
+  IF NOT FOUND THEN
+    INSERT INTO users (auth_id, nombre, es_admin)
+    VALUES (NEW.id, v_nombre, v_es_admin);
+  END IF;
+
   RETURN NEW;
 END;
 $$;
@@ -238,7 +280,48 @@ CREATE POLICY "plantillas_update" ON plantillas
 CREATE POLICY "plantillas_delete" ON plantillas
   FOR DELETE TO authenticated USING (is_admin());
 
--- ── 10. Acceso a la vista de estadísticas ─────────────────────────────────
--- La vista es SECURITY INVOKER: respeta el RLS de las tablas base.
--- Mientras la lectura sea pública, anon también necesita acceso.
+-- ── 10. Vista de estadísticas con SECURITY INVOKER ────────────────────────
+-- Por defecto PostgreSQL ejecuta vistas con los permisos de su dueño,
+-- lo que saltea RLS. Se recrea con security_invoker = true para que
+-- el llamante herede las políticas. Así, si más adelante Brian decide
+-- requerir login para leer, solo hay que quitar las políticas _anon_select
+-- de las tablas base y la vista queda protegida automáticamente.
+CREATE OR REPLACE VIEW estadisticas_jugador
+  WITH (security_invoker = true)
+AS
+  SELECT p.id AS jugador_id,
+    p.nombre,
+    p.calificacion,
+    p.genero,
+    count(DISTINCT ej.equipo_id) AS torneos_jugados,
+    count(DISTINCT pa.id) FILTER (WHERE pa.estado = 'finalizado' AND pa.fase = 'fase_grupos') AS partidos_jugados,
+    count(DISTINCT pa.id) FILTER (WHERE pa.estado = 'finalizado' AND pa.fase = 'fase_grupos'
+      AND ((eq.id = pa.equipo1_id AND pa.sets_equipo1 > pa.sets_equipo2)
+        OR (eq.id = pa.equipo2_id AND pa.sets_equipo2 > pa.sets_equipo1))) AS partidos_ganados,
+    COALESCE(sum(CASE
+      WHEN eq.id = pa.equipo1_id THEN pa.sets_equipo1
+      WHEN eq.id = pa.equipo2_id THEN pa.sets_equipo2
+    END) FILTER (WHERE pa.estado = 'finalizado'), 0) AS sets_a_favor,
+    COALESCE(sum(CASE
+      WHEN eq.id = pa.equipo1_id THEN pa.sets_equipo2
+      WHEN eq.id = pa.equipo2_id THEN pa.sets_equipo1
+    END) FILTER (WHERE pa.estado = 'finalizado'), 0) AS sets_en_contra,
+    COALESCE(sum(CASE
+      WHEN eq.id = pa.equipo1_id THEN pa.puntos_equipo1
+      WHEN eq.id = pa.equipo2_id THEN pa.puntos_equipo2
+    END) FILTER (WHERE pa.estado = 'finalizado'), 0) AS puntos_a_favor
+  FROM players p
+    LEFT JOIN equipo_jugadores ej ON ej.jugador_id = p.id
+    LEFT JOIN equipos eq ON eq.id = ej.equipo_id
+    LEFT JOIN partidos pa ON (pa.equipo1_id = eq.id OR pa.equipo2_id = eq.id)
+  GROUP BY p.id, p.nombre, p.calificacion, p.genero;
+
 GRANT SELECT ON estadisticas_jugador TO anon, authenticated;
+
+-- ── 11. PREREQUISITO (manual): deshabilitar registro público ───────────────
+-- Para que nadie pueda crear su propio usuario con auth.signUp() desde la
+-- clave anon (que es pública), hay que ir a:
+--   Supabase Dashboard → Authentication → Providers → Email
+--   y desactivar "Enable Signups".
+-- La Edge Function create-user usa la clave de servicio y sigue funcionando.
+-- SIN este paso, cualquiera podría crear una cuenta de acceso a la app.
