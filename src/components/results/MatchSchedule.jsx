@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Clock, Calendar, Download, Copy, LayoutGrid, Table2, Trophy } from "lucide-react";
+import { Download, Copy, LayoutGrid, Table2, Trophy } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
@@ -89,10 +89,6 @@ export default function MatchSchedule({ matches, teams, tournament, isAdmin }) {
     toast.success("¡Fixture descargado!");
   };
 
-  const totalDuration = matches.length * (tournament.duracion_partido_min || 30);
-  const hours = Math.floor(totalDuration / 60);
-  const minutes = totalDuration % 60;
-
   const MatchCard = ({ match }) => {
     const estadoBadge = getEstadoBadge(match.estado);
     const team1 = teams.find(t => t.id === match.equipo1_id);
@@ -115,10 +111,6 @@ export default function MatchSchedule({ matches, teams, tournament, isAdmin }) {
               )}
             </div>
             <Badge className={estadoBadge.class}>{estadoBadge.label}</Badge>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-gray-600">
-            <Calendar className="w-4 h-4" />
-            <span>{format(new Date(match.horario_estimado), "HH:mm", { locale: es })} hs</span>
           </div>
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
@@ -207,10 +199,6 @@ export default function MatchSchedule({ matches, teams, tournament, isAdmin }) {
             </div>
 
             <div className="flex gap-2 flex-wrap items-center">
-              <div className="flex items-center gap-2 text-sm text-gray-600 bg-orange-50 px-3 py-2 rounded-lg">
-                <Clock className="w-4 h-4" />
-                <span>Duración estimada: {hours}h {minutes}m</span>
-              </div>
               {isAdmin && (
                 <>
                   <Button
@@ -346,7 +334,6 @@ export default function MatchSchedule({ matches, teams, tournament, isAdmin }) {
                     <TableHead className="font-bold">#</TableHead>
                     <TableHead className="font-bold">Equipo 1</TableHead>
                     <TableHead className="font-bold">Equipo 2</TableHead>
-                    <TableHead className="font-bold">Hora</TableHead>
                     <TableHead className="font-bold">Estado</TableHead>
                     <TableHead className="font-bold text-center">Set 1</TableHead>
                     <TableHead className="font-bold text-center">Set 2</TableHead>
@@ -382,9 +369,6 @@ export default function MatchSchedule({ matches, teams, tournament, isAdmin }) {
                         <TableCell className="font-semibold">{match.numero_partido}</TableCell>
                         <TableCell>{getTeamName(match.equipo1_id)}</TableCell>
                         <TableCell>{getTeamName(match.equipo2_id)}</TableCell>
-                        <TableCell>
-                          {format(new Date(match.horario_estimado), "HH:mm", { locale: es })}
-                        </TableCell>
                         <TableCell>
                           <Badge className={estadoBadge.class}>{estadoBadge.label}</Badge>
                         </TableCell>
