@@ -154,6 +154,7 @@ export default function TeamsGrid({ teams, allPlayers, tournament, tournamentId,
     const { teamId, playerId } = swapInfo;
     try {
       await equiposApi.removeJugador(teamId, playerId);
+      await torneoJugadores.remove(tournamentId, playerId);
       await equiposApi.addJugador(teamId, newPlayerId, false);
       await torneoJugadores.add(tournamentId, newPlayerId);
       queryClient.invalidateQueries({ queryKey: ['teams', tournamentId] });

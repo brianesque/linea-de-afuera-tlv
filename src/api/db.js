@@ -294,7 +294,7 @@ export const torneoJugadores = {
   add: async (torneoId, jugadorId) => {
     const { error } = await supabase
       .from('torneo_jugadores')
-      .insert({ torneo_id: torneoId, jugador_id: jugadorId });
+      .upsert({ torneo_id: torneoId, jugador_id: jugadorId }, { onConflict: 'torneo_id,jugador_id', ignoreDuplicates: true });
     if (error) throw error;
   },
 
