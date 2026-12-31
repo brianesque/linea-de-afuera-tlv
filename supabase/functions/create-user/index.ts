@@ -99,7 +99,17 @@ Deno.serve(async (req) => {
     return json({ error: msg }, 400);
   }
 
-  // El trigger handle_new_auth_user() inserta en users automáticamente.
+  // El trigger handle_new_auth_user() inserta en users, pero Supabase escribe
+  // app_metadata en un UPDATE posterior al INSERT, así que el trigger puede
+  // leer es_admin = false. Sincronizamos el valor correcto explícitamente.
+  const intendedAdmin = firstRun ? true : es_admin;
+  if (intendedAdmin) {
+    await admin
+      .from('users')
+      .update({ es_admin: true })
+      .eq('auth_id', authData.user.id);
+  }
+
   const { data: userData } = await admin
     .from('users')
     .select('id, nombre, es_admin, created_at')
