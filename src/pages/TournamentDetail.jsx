@@ -7,7 +7,7 @@ import { createPageUrl } from "@/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Users, Calendar, Trophy, DollarSign, Play, User, Settings, Trash2, TrendingUp, X, Menu } from "lucide-react";
+import { ArrowLeft, Users, Calendar, Trophy, DollarSign, Play, User, Settings, Trash2, TrendingUp, X, Menu, Eye, EyeOff } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Switch } from "@/components/ui/switch";
@@ -31,6 +31,8 @@ export default function TournamentDetail() {
   const tournamentId = urlParams.get('id');
   const { isAdmin, user } = useAuth();
   const queryClient = useQueryClient();
+
+  const [hideRatings, setHideRatings] = useState(false);
 
   // State for player stats panel - must be before any conditional returns
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
@@ -277,6 +279,15 @@ export default function TournamentDetail() {
           
           {isAdmin && (
             <div className="flex gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setHideRatings(h => !h)}
+                className="text-xs"
+              >
+                {hideRatings ? <Eye className="w-3 h-3 mr-1" /> : <EyeOff className="w-3 h-3 mr-1" />}
+                {hideRatings ? "Mostrar ratings" : "Ocultar ratings"}
+              </Button>
               <DeleteTournamentDialog
                 tournamentName={tournament.nombre}
                 onDelete={() => deleteTournamentMutation.mutate(tournament.id)}
@@ -672,12 +683,14 @@ export default function TournamentDetail() {
               </TabsContent>
 
               <TabsContent value="teams">
-                <TeamsGrid 
-                  teams={teams} 
-                  allPlayers={allPlayers} 
+                <TeamsGrid
+                  teams={teams}
+                  allPlayers={allPlayers}
                   tournament={tournament}
                   tournamentId={tournamentId}
                   winnerTeamId={winnerTeam?.id}
+                  matches={matches}
+                  hideRatings={hideRatings}
                 />
               </TabsContent>
 

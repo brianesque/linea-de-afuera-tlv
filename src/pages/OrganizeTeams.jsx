@@ -94,6 +94,12 @@ export default function OrganizeTeams() {
     enabled: !!tournamentId,
   });
 
+  const { data: matches = [] } = useQuery({
+    queryKey: ['partidos', tournamentId],
+    queryFn: () => partidosApi.byTorneo(tournamentId),
+    enabled: !!tournamentId,
+  });
+
   const updateTournamentMutation = useMutation({
     mutationFn: ({ id, data }) => torneosApi.update(id, data),
     onSuccess: () => {
@@ -111,6 +117,22 @@ export default function OrganizeTeams() {
     return (
       <div className="min-h-screen p-4 md:p-8 flex items-center justify-center">
         <p>Cargando...</p>
+      </div>
+    );
+  }
+
+  const tournamentStarted = matches.some(m => m.estado === 'finalizado');
+  if (tournamentStarted) {
+    return (
+      <div className="min-h-screen p-4 md:p-8 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <p className="text-lg font-medium text-gray-700">El torneo ya comenzó</p>
+          <p className="text-sm text-gray-500">No se pueden reorganizar los equipos una vez que se cargó el primer resultado.</p>
+          <Button variant="outline" onClick={() => navigate(createPageUrl("TournamentDetail") + `?id=${tournamentId}`)}>
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Volver al torneo
+          </Button>
+        </div>
       </div>
     );
   }
