@@ -50,6 +50,7 @@ export default function CreateTournament() {
       toast.success("¡Torneo creado exitosamente!");
       navigate(createPageUrl(`OrganizeTeams?id=${tournament.id}`));
     },
+    onError: (e) => toast.error("Error al crear el torneo: " + e.message),
   });
 
   const handleTemplateSelect = (templateId) => {
@@ -101,11 +102,12 @@ export default function CreateTournament() {
       return;
     }
 
-    const { numero_equipos, fecha_inicio, duracion_partido_minutos, ...rest } = formData;
+    const { numero_equipos, fecha_inicio, duracion_partido_minutos, template_id, ...rest } = formData;
     const tournamentData = {
       ...rest,
       fecha: fecha_inicio,
       duracion_partido_min: duracion_partido_minutos,
+      snacks: String(formData.snacks),
       estado: "configuracion",
       fase_actual: "fase_grupos",
     };
